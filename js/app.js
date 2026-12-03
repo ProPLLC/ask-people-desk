@@ -1,0 +1,342 @@
+/* Ask People desk: UI wiring. State lives in this tab only. */
+(function () {
+  "use strict";
+  var E = window.AP_ENGINE, C = window.AP_CORPUS, V = window.AP_VOICE;
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  document.documentElement.classList.add("js");
+
+  // ---------- theme (this visit only: the page stores nothing) ----------
+  var root = document.documentElement;
+  $("#theme").addEventListener("click", function () {
+    var dark = root.getAttribute("data-theme") ? root.getAttribute("data-theme") === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+  });
+
+  // ---------- state ----------
+  var state = { local: [], usePublic: true, rulesText: E.DEFAULT_RULES, rules: E.parseRules(E.DEFAULT_RULES).rules,
+    ix: null, log: [], key: null, speak: false, listening: null };
+
+  function passages() { return (state.usePublic ? C.PASSAGES : []).concat(state.local); }
+  function reindex() { state.ix = E.buildIndex(passages()); renderPassages(); }
+
+  // ---------- asking ----------
+  function ask(question, opts) {
+    var d = E.decide(question, state.ix, state.rules);
+    if (!d) return;
+    record(d);
+    var card = render(d);
+    var ef = $("#emptyFeed"); if (ef) ef.remove();
+    $("#feed").prepend(card);
+    if (!(opts && opts.quiet)) card.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (state.key && state.speak && !(opts && opts.quiet)) {
+      V.speak(state.key, spoken(d), voiceState).catch(function (e) { $("#voiceStatus").textContent = e.message; });
+    }
+    return d;
+  }
+
+  function spoken(d) {
+    if (d.outcome === "routed") return "This one goes to a person. I drafted a private message to " + d.rule.owner + ".";
+    if (d.outcome === "gap") return "I can't answer that from these docs. I logged it and drafted a question for " + d.rule.owner + ".";
+    var p = d.passages[0];
+    return "From " + p.p.title + ": " + p.lines.join(". ") + ". " + (d.notes || []).join(" ");
+  }
+
+  // ---------- ledger ----------
+  function record(d) {
+    // sensitive questions: keep category, owner and time only
+    state.log.push(d.sensitive ? { outcome: d.outcome, sensitive: true, rule: d.rule, at: d.at } : d);
+    renderLedger(d.outcome);
+    sortDot(d.outcome);
+  }
+
+  function renderLedger(bump) {
+    var a = state.log.filter(function (e) { return e.outcome === "answered" || e.outcome === "partial"; });
+    var r = state.log.filter(function (e) { return e.outcome === "routed"; });
+    var g = state.log.filter(function (e) { return e.outcome === "gap" || e.outcome === "partial"; });
+    setCount("#cA", a.length, bump === "answered" || bump === "partial");
+    setCount("#cR", r.length, bump === "routed");
+    setCount("#cG", state.log.filter(function (e) { return e.outcome === "gap"; }).length, bump === "gap");
+    fill("#lA", a, function (e) { return [e.question, "cites " + e.passages[0].p.title + (e.outcome === "partial" ? ", with a caveat" : "")]; }, "Nothing answered yet.");
+    fill("#lR", r, function (e) { return e.sensitive ? [e.rule.label + " → " + e.rule.owner, "question not kept · " + time(e.at)] : [e.question, e.rule.label + " → " + e.rule.owner]; }, "Nothing routed yet.");
+    fill("#lG", g, function (e) { return [e.question, e.outcome === "partial" ? "partly answered: " + e.notes[0] : "no passage · suggest " + e.rule.owner]; }, "No gaps yet. Try a question the public pages can't answer.");
+    $("#csv").disabled = !g.length;
+    renderSaved();
+    $("#t-g").textContent = "Doc gaps" + (g.length ? " (" + g.length + ")" : "");
+  }
+  function renderSaved() {
+    var m = Math.max(0, parseFloat($("#mins").value) || 0);
+    var full = state.log.filter(function (e) { return e.outcome === "answered"; }).length;
+    var part = state.log.filter(function (e) { return e.outcome === "partial"; }).length;
+    $("#saved").textContent = Math.round((full + part / 2) * m * 10) / 10;
+  }
+  function setCount(sel, n, bump) {
+    var el = $(sel); el.textContent = n;
+    if (bump) { var p = el.parentNode; p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
+  }
+  function fill(sel, items, fn, empty) {
+    var ol = $(sel); ol.textContent = "";
+    if (!items.length) { var li0 = document.createElement("li"); li0.className = "empty"; li0.textContent = empty; ol.appendChild(li0); return; }
+    items.slice().reverse().forEach(function (e) {
+      var t = fn(e), li = document.createElement("li"), s = document.createElement("small");
+      li.textContent = t[0]; s.textContent = t[1]; li.appendChild(s); ol.appendChild(li);
+    });
+  }
+  function time(iso) { return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+
+  // a dot drops from the intake into its lane
+  function sortDot(outcome) {
+    var box = $("#dots"), dot = document.createElement("span"), cls = outcome === "partial" ? "a" : outcome === "answered" ? "a" : outcome === "routed" ? "r" : "g";
+    dot.className = "qdot"; box.appendChild(dot);
+    var w = box.clientWidth, lane = { a: 0, r: 1, g: 2 }[cls];
+    var x = (w / 3) * lane + (w / 6) - w / 2 + (Math.random() * 30 - 15), y = 58 + Math.random() * 22;
+    void dot.offsetWidth; // commit the start position so the move animates without waiting for a frame callback
+    dot.classList.add(cls); dot.style.transform = "translate(" + x + "px," + y + "px)";
+    var dots = box.querySelectorAll(".qdot"); if (dots.length > 24) dots[0].remove();
+  }
+
+  // ---------- cards ----------
+  function render(d) {
+    var tpl, el;
+    if (d.outcome === "answered" || d.outcome === "partial") {
+      el = $("#tplAnswer").content.firstElementChild.cloneNode(true);
+      el.classList.add(d.outcome);
+      if (d.outcome === "partial") $(".badge", el).textContent = "Partly answered from the docs";
+      $(".qtext", el).textContent = d.question;
+      var q = $(".quotes", el);
+      d.passages.forEach(function (p) {
+        var terms = p.hit || [];
+        var bq = document.createElement("blockquote");
+        if (p.lines.length > 1 || p.p.items) {
+          var ul = document.createElement("ul");
+          p.lines.forEach(function (l) { var li = document.createElement("li"); highlight(li, l, terms); ul.appendChild(li); });
+          bq.appendChild(ul);
+        } else { var para = document.createElement("p"); highlight(para, p.lines[0], terms); bq.appendChild(para); }
+        bq.appendChild(cite(p.p));
+        q.appendChild(bq);
+      });
+      if (d.notes && d.notes.length) {
+        var n = $(".notes", el); n.hidden = false;
+        d.notes.forEach(function (t) { var li = document.createElement("li"); li.textContent = t; $("ul", n).appendChild(li); });
+        $(".owner", n).textContent = "Logged as a doc gap. For the specifics, ask " + d.rule.owner + (d.rule.system !== "none" ? " (likely in " + d.rule.system + ")." : ".");
+      }
+    } else {
+      el = $("#tplRoute").content.firstElementChild.cloneNode(true);
+      el.classList.remove("routed"); el.classList.add(d.outcome);
+      if (d.outcome === "gap") $(".badge", el).textContent = "Docs can't answer this";
+      $(".qtext", el).textContent = d.question;
+      $(".reason", el).textContent = d.outcome === "gap" ? "I can't answer that from these docs. " + d.reason + " Added to the doc gaps list." : d.reason;
+      var dl = $(".meta", el);
+      [["Owner", d.rule.owner], ["System", d.rule.system], ["Rule", "line " + d.rule.line + (d.keyword ? ", matched “" + d.keyword + "”" : ", default")]]
+        .forEach(function (kv) { var dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = kv[0]; dd.textContent = kv[1]; dl.appendChild(dt); dl.appendChild(dd); });
+      var msg = E.slackMessage(d);
+      $(".msg pre", el).textContent = msg;
+      $(".hint", el).textContent = d.sensitive ? "Send it as a direct message to " + d.rule.owner + ", not in a channel. The question itself isn't in the message or the log." : "Fine for a People channel or a DM.";
+      $(".json pre", el).textContent = JSON.stringify(E.webhookPayload(d), null, 2);
+      $(".copy", el).addEventListener("click", function (ev) { copy(msg, ev.target); });
+    }
+    $("time", el).textContent = time(d.at);
+    $("time", el).setAttribute("datetime", d.at);
+    return el;
+  }
+  function cite(p) {
+    var c = document.createElement("cite");
+    c.appendChild(document.createTextNode(p.title + " · "));
+    if (p.src.url) { var a = document.createElement("a"); a.href = p.src.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = p.src.name; c.appendChild(a); }
+    else c.appendChild(document.createTextNode(p.src.name + " (your file)"));
+    c.appendChild(document.createTextNode(" · captured " + p.src.captured));
+    return c;
+  }
+  function highlight(el, text, terms) {
+    text.split(/(\s+)/).forEach(function (tok) {
+      var cs = /\S/.test(tok) ? E.analyze(tok).concepts : [];
+      if (cs.length && cs.every(function (c) { return terms.indexOf(c) >= 0; })) { var m = document.createElement("mark"); m.textContent = tok; el.appendChild(m); }
+      else el.appendChild(document.createTextNode(tok));
+    });
+  }
+  function copy(text, btn) {
+    var done = function () { var t = btn.textContent; btn.textContent = "Copied"; setTimeout(function () { btn.textContent = t; }, 1400); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    function fallback() {
+      var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) {} ta.remove();
+    }
+  }
+
+  // ---------- form, chips ----------
+  $("#ask").addEventListener("submit", function (e) {
+    e.preventDefault(); var v = $("#q").value.trim(); if (!v) return; ask(v); $("#q").value = "";
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".chip[data-q]"), function (b) {
+    b.addEventListener("click", function () { ask(b.getAttribute("data-q")); });
+  });
+  $("#runAll").addEventListener("click", function () {
+    var qs = Array.prototype.map.call(document.querySelectorAll(".chip[data-q]"), function (b) { return b.getAttribute("data-q"); });
+    qs.forEach(function (q, i) { setTimeout(function () { ask(q, { quiet: i < qs.length - 1 }); }, i * 260); });
+  });
+  $("#clear").addEventListener("click", function () { state.log = []; $("#feed").textContent = ""; $("#dots").textContent = ""; renderLedger(); });
+
+  // tabs
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function selectTab(t) {
+    tabs.forEach(function (x) { var on = x === t; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; $("#" + x.getAttribute("aria-controls")).hidden = !on; });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener("click", function () { selectTab(t); });
+    t.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { var n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; selectTab(n); n.focus(); }
+    });
+  });
+  selectTab($("#t-g"));
+
+  $("#csv").addEventListener("click", function () {
+    var g = state.log.filter(function (e) { return e.outcome === "gap" || e.outcome === "partial"; });
+    var blob = new Blob([E.gapsCsv(g)], { type: "text/csv" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "ask-people-doc-gaps.csv"; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  });
+
+  $("#mins").addEventListener("input", renderSaved);
+
+  // ---------- question check (same cases as tests/eval.js) ----------
+  var EXPECT = { answer: "answer with citation", route: "route to owner", noanswer: "no answer" };
+  $("#runCheck").addEventListener("click", function () {
+    var R = window.AP_EVAL.runAll(E, C), body = $("#checkBody"); body.textContent = "";
+    var sets = [["Main", R.main], ["Held out", R.holdout], ["Your file", R.local]], sum = [];
+    sets.forEach(function (st) {
+      var rows = st[1], pass = rows.filter(function (r) { return r.ok; }).length, cw = rows.filter(function (r) { return r.confidentWrong; }).length;
+      sum.push(st[0] + " " + pass + "/" + rows.length + (cw ? " (" + cw + " confident wrong)" : ""));
+      rows.forEach(function (r) {
+        var tr = document.createElement("tr");
+        var got = r.got === "partial" ? "partial answer" : r.got === "answered" ? "answer" : r.got === "routed" ? "routed to " + r.owner : "no answer";
+        if (r.gotCite) got += " (" + r.gotCite + ")";
+        [st[0], r.q, EXPECT[r.expect], got].forEach(function (v) { var td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+        var td = document.createElement("td"); td.className = r.ok ? "pass" : "fail"; td.textContent = r.ok ? "pass" : (r.confidentWrong ? "WRONG ANSWER" : "miss"); tr.appendChild(td);
+        body.appendChild(tr);
+      });
+    });
+    $("#checkSum").textContent = sum.join(" \u00b7 ") + ". A wrong confident answer is the failure that matters; a refusal is the safe miss.";
+    $("#checkOut").hidden = false;
+  });
+
+  // ---------- line section: person-mode list from the live rules ----------
+  function renderRulesTable() {
+    var tb = $("#rulesBody"); tb.textContent = "";
+    state.rules.forEach(function (r, i) {
+      var tr = document.createElement("tr");
+      [r.line ? String(r.line) : "\u2013", r.label, r.owner, r.system === "none" ? "\u2013" : r.system].forEach(function (v) { var td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+      var td = document.createElement("td"), sp = document.createElement("span");
+      sp.className = "mode " + r.mode; sp.textContent = r.mode === "person" ? "always a person" : r.mode === "route" ? "always routed" : "docs first"; td.appendChild(sp); tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+  }
+  function renderPersonList() {
+    renderRulesTable();
+    var ul = $("#personList"); ul.textContent = "";
+    state.rules.filter(function (r) { return r.mode === "person"; }).forEach(function (r) {
+      var li = document.createElement("li"); li.textContent = r.label + " → " + r.owner; ul.appendChild(li);
+    });
+  }
+
+  // ---------- docs ----------
+  function renderPassages() {
+    var box = $("#passages"); box.textContent = "";
+    var all = passages();
+    $("#docCount").textContent = all.length + " passages loaded" + (state.local.length ? " (" + state.local.length + " from your files)" : "") + ".";
+    if (!all.length) { box.textContent = "No documents loaded. Add a file or turn the public pages back on."; return; }
+    state.local.concat(state.usePublic ? C.PASSAGES : []).forEach(function (p) {
+      var d = document.createElement("div"); d.className = "pg" + (p.src.local ? " local" : "");
+      var h = document.createElement("h4"); h.textContent = p.title; d.appendChild(h);
+      var t = document.createElement("p"); t.textContent = p.text; d.appendChild(t);
+      if (p.items) { var ul = document.createElement("ul"); p.items.forEach(function (i) { var li = document.createElement("li"); li.textContent = i; ul.appendChild(li); }); d.appendChild(ul); }
+      d.appendChild(cite(p)); box.appendChild(d);
+    });
+  }
+  function addDoc(name, text, lastModified) {
+    var captured = new Date(lastModified || Date.now()).toISOString().slice(0, 10);
+    var chunks = E.chunkDocument(name, text, captured);
+    state.local = state.local.filter(function (p) { return p.src.name !== name; }).concat(chunks);
+    reindex();
+    return chunks.length;
+  }
+  function readFiles(files) {
+    Array.prototype.forEach.call(files, function (f) {
+      if (!/\.(md|markdown|txt|html?)$/i.test(f.name)) { $("#docCount").textContent = f.name + ": only .md, .txt and .html are read here. Export PDFs to text first."; return; }
+      var r = new FileReader();
+      r.onload = function () { var n = addDoc(f.name, r.result, f.lastModified); $("#docCount").textContent += " Added " + n + " passages from " + f.name + "."; };
+      r.readAsText(f);
+    });
+  }
+  var drop = $("#drop"), file = $("#file");
+  drop.addEventListener("click", function () { file.click(); });
+  drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } });
+  file.addEventListener("change", function () { readFiles(file.files); file.value = ""; });
+  ["dragenter", "dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+  drop.addEventListener("drop", function (e) { readFiles(e.dataTransfer.files); });
+  $("#pasteAdd").addEventListener("click", function () {
+    var t = $("#pasteText").value.trim(); if (!t) return;
+    var name = $("#pasteName").value.trim() || "Pasted text";
+    var n = addDoc(name, t); $("#pasteText").value = "";
+    $("#docCount").textContent += " Added " + n + " passages from " + name + ".";
+  });
+  $("#usePublic").addEventListener("change", function (e) { state.usePublic = e.target.checked; reindex(); });
+
+  // ---------- rules ----------
+  $("#rulesText").value = state.rulesText;
+  $("#rulesApply").addEventListener("click", function () {
+    var parsed = E.parseRules($("#rulesText").value), msg = $("#rulesMsg");
+    if (parsed.errors.length) { msg.className = "rules-msg err"; msg.textContent = parsed.errors.join(" "); return; }
+    state.rules = parsed.rules; renderPersonList();
+    msg.className = "rules-msg"; msg.textContent = parsed.rules.length + " rules applied. New questions use them.";
+  });
+  $("#rulesReset").addEventListener("click", function () {
+    $("#rulesText").value = E.DEFAULT_RULES; state.rules = E.parseRules(E.DEFAULT_RULES).rules; renderPersonList();
+    $("#rulesMsg").className = "rules-msg"; $("#rulesMsg").textContent = "Default rules restored.";
+  });
+
+  // ---------- voice ----------
+  function voiceState(s) {
+    var mic = $("#mic"), st = $("#voiceStatus");
+    mic.classList.toggle("live", s === "listening");
+    st.textContent = s === "connecting" ? "Connecting to Deepgram…" : s === "listening" ? "Listening. Ask your question, then pause." : s === "speaking" ? "Reading the answer aloud…" :
+      (/^(Connecting|Listening|Reading)/.test(st.textContent) ? "" : st.textContent);
+  }
+  function micReady() { $("#mic").classList.toggle("off", !state.key); }
+  $("#keySet").addEventListener("click", function () {
+    var k = $("#dgKey").value.trim(); $("#dgKey").value = "";
+    if (k.length < 20) { $("#keyMsg").textContent = "That doesn't look like a key or token."; return; }
+    state.key = k; micReady();
+    $("#keyMsg").textContent = "Key in memory for this tab (" + (/^eyJ/.test(k) ? "temporary token" : "API key") + "). Press the mic at the top to ask.";
+  });
+  $("#keyForget").addEventListener("click", function () {
+    if (state.listening) { state.listening(); state.listening = null; }
+    state.key = null; micReady(); $("#keyMsg").textContent = "Key cleared. Voice is off.";
+  });
+  $("#speakOn").addEventListener("change", function (e) { state.speak = e.target.checked; });
+  $("#mic").addEventListener("click", function () {
+    if (!state.key) {
+      $("#voiceStatus").textContent = "Voice needs your Deepgram key. Typing works without one.";
+      $("#voice").scrollIntoView({ behavior: "smooth" }); setTimeout(function () { $("#dgKey").focus({ preventScroll: true }); }, 600);
+      return;
+    }
+    if (state.listening) { state.listening(); state.listening = null; return; }
+    $("#voiceStatus").textContent = "";
+    state.listening = V.listen(state.key, {
+      onState: voiceState,
+      onInterim: function (t) { $("#q").value = t; },
+      onFinal: function (t) { state.listening = null; $("#q").value = ""; if (t) { $("#voiceStatus").textContent = "Heard: “" + t + "”"; ask(t); } else $("#voiceStatus").textContent = "Didn't catch anything."; },
+      onError: function (m) { state.listening = null; $("#voiceStatus").textContent = m; }
+    });
+  });
+
+  // ---------- scroll reveal ----------
+  var rev = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -8% 0px" });
+    Array.prototype.forEach.call(rev, function (el) { io.observe(el); });
+  } else Array.prototype.forEach.call(rev, function (el) { el.classList.add("in"); });
+
+  // ---------- boot ----------
+  reindex(); renderLedger(); renderPersonList(); micReady();
+})();

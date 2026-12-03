@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob:; style-src 'self'; img-src 'self' data:; connect-src wss://api.deepgram.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Ask People desk</title>
+<meta name="description" content="A prototype question desk for Deepgram's People team: cited answers, sensitive questions routed to a person, and a list of doc gaps.">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#desk">Skip to the desk</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="mark" href="#top" aria-label="Ask People, top of page"><span class="mark-dot" aria-hidden="true"></span>Ask People</a>
+    <nav aria-label="Sections">
+      <a href="#line">Where the line is</a>
+      <a href="#sources">Docs</a>
+      <a href="#rules">Rules</a>
+      <a href="#voice">Voice</a>
+      <a href="#why">Why I built this</a>
+    </nav>
+    <button class="theme" id="theme" type="button" aria-label="Switch color theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Prototype for Deepgram's People team</p>
+        <h1>Answer what the docs can prove. <em>Hand the rest to a person.</em></h1>
+        <p class="lede">Employees ask, the desk sorts. It answers only when it can quote the source. Leave, pay, complaints and other sensitive questions go to a human every time. Whatever the docs can't answer lands on a list your team can fix.</p>
+
+        <div class="desk" id="desk">
+          <form id="ask" class="ask" autocomplete="off">
+            <label for="q" class="sr">Ask a People question</label>
+            <input id="q" name="q" type="text" maxlength="400" placeholder="Ask like an employee would, e.g. do we get a 401(k) match?" enterkeyhint="send">
+            <button type="button" class="mic" id="mic" aria-label="Ask by voice (needs a Deepgram key, see Voice)" title="Ask by voice">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
+            <button type="submit" class="send">Ask</button>
+          </form>
+          <p class="voice-status" id="voiceStatus" role="status" aria-live="polite"></p>
+          <div class="chips" aria-label="Sample questions">
+            <button type="button" class="chip" data-q="Do we have a 401(k) match?">401(k) match?</button>
+            <button type="button" class="chip" data-q="How many vacation days do I get?">Vacation days?</button>
+            <button type="button" class="chip" data-q="I need to take medical leave for surgery next month">Medical leave</button>
+            <button type="button" class="chip" data-q="I want to file a complaint about my manager">Complaint about a manager</button>
+            <button type="button" class="chip" data-q="Is there a sabbatical program?">Sabbatical?</button>
+            <button type="button" class="chip" data-q="Can I expense a new monitor for my home office?">Expense a monitor?</button>
+            <span class="chip-break" aria-hidden="true"></span><span class="chip-label">New hires and other countries:</span>
+            <button type="button" class="chip" data-q="When do I get my laptop?">Laptop?</button>
+            <button type="button" class="chip" data-q="Who is my onboarding buddy?">Onboarding buddy?</button>
+            <button type="button" class="chip" data-q="Do employees in London get a 401(k) match?">London 401(k)?</button>
+            <button type="button" class="chip run-all" id="runAll">Run all samples</button>
+          </div>
+          <div class="feed" id="feed" aria-live="polite">
+            <div class="empty-feed" id="emptyFeed">
+              <p>Every question ends one of three ways:</p>
+              <ol>
+                <li><span class="dot a"></span><b>Answered</b>, quoting the passage and its source.</li>
+                <li><span class="dot r"></span><b>Sent to a person</b>, with a private message drafted.</li>
+                <li><span class="dot g"></span><b>Can't answer</b>, logged as a gap in your docs.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="ledger" id="ledger" aria-label="What the desk did">
+        <div class="ledger-head">
+          <h2>This session</h2>
+          <button type="button" class="link" id="clear">Clear</button>
+        </div>
+        <div class="sorter" aria-hidden="true">
+          <div class="sorter-lanes">
+            <div class="lane a"></div><div class="lane r"></div><div class="lane g"></div>
+          </div>
+          <div class="sorter-dots" id="dots"></div>
+        </div>
+        <div class="counts">
+          <div class="count a"><b id="cA">0</b><span>Answered with a citation</span></div>
+          <div class="count r"><b id="cR">0</b><span>Sent to a person</span></div>
+          <div class="count g"><b id="cG">0</b><span>Docs couldn't answer</span></div>
+        </div>
+        <div class="saved">
+          <p><b id="saved">0</b> minutes of People time saved, estimated</p>
+          <label for="mins">Assumption: <input id="mins" type="number" min="0" max="60" step="1" value="5" inputmode="numeric"> minutes per question answered with a citation. Partial answers count half. Routed and unanswered questions count zero.</label>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Session lists">
+          <button role="tab" id="t-a" aria-selected="false" aria-controls="p-a" type="button">Answered</button>
+          <button role="tab" id="t-r" aria-selected="false" aria-controls="p-r" type="button">Routed</button>
+          <button role="tab" id="t-g" aria-selected="true" aria-controls="p-g" type="button">Doc gaps</button>
+        </div>
+        <div class="panel" role="tabpanel" id="p-a" aria-labelledby="t-a" hidden><ol id="lA"></ol></div>
+        <div class="panel" role="tabpanel" id="p-r" aria-labelledby="t-r" hidden><ol id="lR"></ol><p class="fine">Sensitive questions are not kept here. Only the category, owner and time.</p></div>
+        <div class="panel" role="tabpanel" id="p-g" aria-labelledby="t-g"><ol id="lG"></ol>
+          <button type="button" class="btn small" id="csv" disabled>Export doc gaps (CSV)</button>
+        </div>
+        <p class="fine">Nothing here is saved. Close the tab and it's gone.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="band" id="line">
+    <div class="wrap">
+      <p class="eyebrow">Where the line is</p>
+      <h2 class="h2">Automation handles lookups. A person handles people.</h2>
+      <div class="cols3">
+        <article class="col reveal">
+          <h3><span class="dot a"></span>Answers on its own</h3>
+          <p>Only when a passage in the loaded docs covers the question. Every answer quotes the passage and links the source with the date it was captured.</p>
+          <p>If the docs confirm something exists but not the amount or the steps, it says so and logs the gap. If the match only works through a broader word (therapy to "mental health support"), it says the docs don't confirm the specific thing.</p>
+        </article>
+        <article class="col reveal">
+          <h3><span class="dot r"></span>Always goes to a person</h3>
+          <ul class="tight" id="personList"></ul>
+          <p>These route even when the docs mention the topic. "How much parental leave do we get" goes to an HRBP, not to a bullet point. The drafted message asks for a private conversation and does not repeat the question.</p>
+        </article>
+        <article class="col reveal">
+          <h3><span class="dot g"></span>Says "I can't answer that"</h3>
+          <p>No passage, no answer. It names the likely owner and system, drafts a Slack message, and adds the question to the doc gaps list. Export that list and you have the next handbook edits, ranked by what people actually ask.</p>
+          <p>Every change is checked against 67 employee questions, including ones it must refuse. You can run the same check here.</p>
+          <button type="button" class="btn small" id="runCheck">Run the question check</button>
+        </article>
+      </div>
+      <div class="check-out" id="checkOut" hidden>
+        <p class="check-sum" id="checkSum" role="status" aria-live="polite"></p>
+        <div class="table-wrap"><table class="rules-table check-table">
+          <caption class="sr">Question check results</caption>
+          <thead><tr><th scope="col">Set</th><th scope="col">Question</th><th scope="col">Expected</th><th scope="col">Got</th><th scope="col">Result</th></tr></thead>
+          <tbody id="checkBody"></tbody>
+        </table></div>
+        <p class="fine">Runs on Deepgram's public pages and the default rules, whatever you changed above. "Main" is the set I tuned on; "Held out" was written after tuning stopped; "Your file" uses a short sample handbook.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="sources">
+    <div class="wrap two">
+      <div class="reveal">
+        <p class="eyebrow">Docs</p>
+        <h2 class="h2">Running on your public pages. Built for your handbook.</h2>
+        <p>Right now the desk only knows what Deepgram publishes: the careers page and this job posting. That's why most answers are thin and most detail questions land on the gap list. Drop in the real handbook, a Notion export or a benefits guide and the same rules apply to it.</p>
+        <p>If you already run enterprise search like Glean, this doesn't replace it. Retrieval could sit behind Glean's API. What the desk adds on top is the routing, the refusal rules, the private handoff and the doc-gap log.</p>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add documents: drop Markdown, text or HTML files, or press Enter to choose">
+          <strong>Drop .md, .txt or .html files</strong>
+          <span>or click to choose. Read in this tab only, never uploaded.</span>
+          <input type="file" id="file" accept=".md,.markdown,.txt,.html,.htm" multiple hidden>
+        </div>
+        <details class="paste">
+          <summary>Or paste text</summary>
+          <label for="pasteName" class="sr">Name for pasted text</label>
+          <input id="pasteName" type="text" placeholder="Name, e.g. Leave policy (draft)">
+          <label for="pasteText" class="sr">Pasted text</label>
+          <textarea id="pasteText" rows="6" placeholder="Paste a policy. Markdown headings become sections."></textarea>
+          <button type="button" class="btn small" id="pasteAdd">Add to docs</button>
+        </details>
+        <label class="check"><input type="checkbox" id="usePublic" checked> Include Deepgram's public pages</label>
+        <p class="fine" id="docCount"></p>
+      </div>
+      <div class="reveal">
+        <h3 class="h3">Loaded passages</h3>
+        <div class="passages" id="passages"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="rules">
+    <div class="wrap two">
+      <div class="reveal">
+        <p class="eyebrow">Rules</p>
+        <h2 class="h2">Routing is a short list you can read and edit.</h2>
+        <p>One line per topic: <code>keywords | owner | system | mode | ask for</code>. <code>person</code> means never answered automatically and kept private. <code>route</code> means always handed to the owner, for things like country-specific questions the US-focused docs can't settle. <code>docs</code> means answer from the docs when they prove it, otherwise route here. First match wins, so "harassment training" sits above "harass".</p>
+        <p>Owners and systems are my guesses from the posting (Ashby, BambooHR, Lattice, Pave, Carta, Oyster, Ethena, Okta). Swap in the real ones.</p>
+        <div class="table-wrap"><table class="rules-table">
+          <caption class="sr">Active routing rules</caption>
+          <thead><tr><th scope="col">Line</th><th scope="col">Topic</th><th scope="col">Owner</th><th scope="col">System</th><th scope="col">Mode</th></tr></thead>
+          <tbody id="rulesBody"></tbody>
+        </table></div>
+      </div>
+      <div class="reveal">
+        <label for="rulesText" class="h3">Edit the rules</label>
+        <textarea id="rulesText" class="code" rows="16" spellcheck="false" wrap="off"></textarea>
+        <div class="row">
+          <button type="button" class="btn" id="rulesApply">Apply rules</button>
+          <button type="button" class="btn ghost" id="rulesReset">Reset</button>
+        </div>
+        <p class="rules-msg" id="rulesMsg" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="voice">
+    <div class="wrap two">
+      <div class="reveal">
+        <p class="eyebrow">Voice, optional</p>
+        <h2 class="h2">Ask out loud with your own Deepgram key.</h2>
+        <p>Everything above works by typing. If you want to hear your own stack do it: paste a key, press the mic, ask. Speech goes to Nova-3 over a streaming WebSocket, and answers can be read back with Aura-2. Same rules, same refusals.</p>
+        <ul class="tight checks">
+          <li>The key stays in a variable in this tab. Not saved, not logged. <b>Forget key</b> clears it, closing the tab does too.</li>
+          <li>The only network connections are WebSockets to <code>api.deepgram.com</code>. The page's Content-Security-Policy blocks every other host, so it couldn't send the key elsewhere if it tried.</li>
+          <li>To check: it's static files with readable source (<code>js/voice.js</code> is about 120 lines). Open DevTools, Network tab, and watch.</li>
+          <li>Better than a key: a temporary token from <code>POST /v1/auth/grant</code> with <code>ttl_seconds</code> set. Tokens starting with <code>eyJ</code> are sent as bearer tokens.</li>
+        </ul>
+      </div>
+      <div class="reveal voice-card">
+        <label for="dgKey">Deepgram API key or temporary token</label>
+        <div class="row">
+          <input id="dgKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste key or token">
+          <button type="button" class="btn" id="keySet">Use</button>
+          <button type="button" class="btn ghost" id="keyForget">Forget key</button>
+        </div>
+        <label class="check"><input type="checkbox" id="speakOn"> Read answers aloud (Aura-2)</label>
+        <p class="fine" id="keyMsg" role="status" aria-live="polite">No key in memory. Voice is off.</p>
+        <p class="fine">Cost runs on your account: a question is a few seconds of streaming speech-to-text plus a sentence of text-to-speech.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band why" id="why">
+    <div class="wrap narrow reveal">
+      <p class="eyebrow">Why I built this</p>
+      <h2 class="h2">You asked where I draw the line. Here it is, working.</h2>
+      <p>The posting's first ask is agents that answer questions and start processes. The interview question is where you drew the line between AI and your own judgment. So I built the line first and the chat second. The work splits three ways: fixed rules decide what goes to a person, answers come only as quotes from your docs, and everything else is a person's judgment.</p>
+      <p>This desk answers only when it can quote your docs. Leave, pay disputes, complaints, exits, visas and equity go to a person every time, even when the docs mention the topic. Those questions don't stay in the log. When the docs can't answer, it says so, drafts the message to the right owner, and adds the question to the gap list. If I were on your team, that list is the part I'd want most.</p>
+      <p>It only knows your public pages, so most answers are thin. That's on purpose. I didn't want to invent a handbook for you. Load the real one and it gets useful.</p>
+      <p>About me. I was a Financial Representative at Northwestern Mutual from 2019 to 2020, on a five-person team managing about $75M, and passed the Series 6 and 63. Since 2022 I've run several small businesses with a co-founder in Spain: rental property management (about €50k a year, up to 9 tenants across two apartments in two cities), a jewelry brand and a music label. I run them with AI agents, scheduled automation, a dashboard and internal apps I built. I speak Spanish fluently and took business management coursework at the Carlson School of Management.</p>
+      <p>With real access, week one would be: load the handbook from Notion, send routed requests to Slack through Workato or n8n, and count answered, routed and gaps every week to see if it saves your team time.</p>
+      <p class="sign">[Your name] · [email] · [phone or LinkedIn]</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>Prototype, not affiliated with Deepgram. Preloaded text comes from deepgram.com/careers and the People AI Operations Specialist posting, captured 2026-12-02. No analytics, no cookies, no storage.</p>
+  </div>
+</footer>
+
+<template id="tplAnswer">
+  <article class="card answered">
+    <header><span class="badge">Answered from the docs</span><time></time></header>
+    <p class="qtext"></p>
+    <div class="quotes"></div>
+    <div class="notes" hidden><b>What the docs don't say</b><ul></ul><p class="fine owner"></p></div>
+  </article>
+</template>
+<template id="tplRoute">
+  <article class="card routed">
+    <header><span class="badge">Sent to a person</span><time></time></header>
+    <p class="qtext"></p>
+    <p class="reason"></p>
+    <dl class="meta"></dl>
+    <div class="msg"><div class="msg-head"><b>Ready-to-paste Slack message</b><button type="button" class="link copy">Copy</button></div><pre></pre><p class="fine hint"></p></div>
+    <details class="json"><summary>Same request as a webhook body (Workato, n8n)</summary><pre></pre></details>
+  </article>
+</template>
+
+<script src="js/corpus.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/evalset.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
