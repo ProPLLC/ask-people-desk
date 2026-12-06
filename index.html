@@ -202,6 +202,7 @@
         <p class="eyebrow">Voice, optional</p>
         <h2 class="h2">Ask out loud with your own Deepgram key.</h2>
         <p>Everything above works by typing. If you want to hear your own stack do it: paste a key, press the mic, ask. Speech goes to Nova-3 over a streaming WebSocket, and answers can be read back with Aura-2. Same rules, same refusals.</p>
+        <p>One honest note: I built the voice path from your public API docs and tested it against a local stand-in, not your live service. If it misbehaves, the typed desk above is the demo.</p>
         <ul class="tight checks">
           <li>The key stays in a variable in this tab. Not saved, not logged. <b>Forget key</b> clears it, closing the tab does too.</li>
           <li>The only network connections are WebSockets to <code>api.deepgram.com</code>. The page's Content-Security-Policy blocks every other host, so it couldn't send the key elsewhere if it tried.</li>
