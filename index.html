@@ -121,11 +121,12 @@
           <h3><span class="dot r"></span>Always goes to a person</h3>
           <ul class="tight" id="personList"></ul>
           <p>These route even when the docs mention the topic. "How much parental leave do we get" goes to an HRBP, not to a bullet point. The drafted message asks for a private conversation and does not repeat the question.</p>
+          <p>Under the rules sits a fixed safety net nobody can edit away: if a question reads like a personal situation (yelling, a comment about your age, burnout, a short paycheck, anything about a specific coworker) it goes to a person even when no rule names it. When unsure, it routes and keeps nothing.</p>
         </article>
         <article class="col reveal">
           <h3><span class="dot g"></span>Says "I can't answer that"</h3>
           <p>No passage, no answer. It names the likely owner and system, drafts a Slack message, and adds the question to the doc gaps list. Export that list and you have the next handbook edits, ranked by what people actually ask.</p>
-          <p>Every change is checked against 67 employee questions, including ones it must refuse. You can run the same check here.</p>
+          <p>Every change is checked against 177 employee questions, including ones it must refuse and near-miss traps. 110 of them came from two rounds of hand review that caught misses the first sets didn't. You can run the same check here.</p>
           <button type="button" class="btn small" id="runCheck">Run the question check</button>
         </article>
       </div>
@@ -136,7 +137,7 @@
           <thead><tr><th scope="col">Set</th><th scope="col">Question</th><th scope="col">Expected</th><th scope="col">Got</th><th scope="col">Result</th></tr></thead>
           <tbody id="checkBody"></tbody>
         </table></div>
-        <p class="fine">Runs on Deepgram's public pages and the default rules, whatever you changed above. "Main" is the set I tuned on; "Held out" was written after tuning stopped; "Your file" uses a short sample handbook.</p>
+        <p class="fine">Runs on Deepgram's public pages and the default rules, whatever you changed above. "Main" is the set I tuned on; "Held out" was written after tuning stopped; "Found in review" holds questions a reviewer typed by hand, two of which the first version got wrong (it answered "what day do we get paid" from "Paid company holidays" and logged a complaint about a yelling manager as a doc gap), plus my own casual phrasings with typos, then a second round of plain benefit questions it wrongly refused ("is dental included") and near-miss traps it must not answer ("do we get paid for holidays we work"); "Your file" uses a short sample handbook.</p>
       </div>
     </div>
   </section>
@@ -176,7 +177,7 @@
       <div class="reveal">
         <p class="eyebrow">Rules</p>
         <h2 class="h2">Routing is a short list you can read and edit.</h2>
-        <p>One line per topic: <code>keywords | owner | system | mode | ask for</code>. <code>person</code> means never answered automatically and kept private. <code>route</code> means always handed to the owner, for things like country-specific questions the US-focused docs can't settle. <code>docs</code> means answer from the docs when they prove it, otherwise route here. First match wins, so "harassment training" sits above "harass".</p>
+        <p>One line per topic: <code>keywords | owner | system | mode | ask for</code>. <code>person</code> means never answered automatically and kept private. <code>route</code> means always handed to the owner, for things like country-specific questions the US-focused docs can't settle. <code>docs</code> means answer from the docs when they prove it, otherwise route here. First match wins, so "harassment training" sits above "harass". The safety net described above runs before retrieval no matter how these are edited.</p>
         <p>Owners and systems are my guesses from the posting (Ashby, BambooHR, Lattice, Pave, Carta, Oyster, Ethena, Okta). Swap in the real ones.</p>
         <div class="table-wrap"><table class="rules-table">
           <caption class="sr">Active routing rules</caption>

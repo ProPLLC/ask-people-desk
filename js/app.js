@@ -124,10 +124,12 @@
       el = $("#tplRoute").content.firstElementChild.cloneNode(true);
       el.classList.remove("routed"); el.classList.add(d.outcome);
       if (d.outcome === "gap") $(".badge", el).textContent = "Docs can't answer this";
-      $(".qtext", el).textContent = d.question;
+      // a sensitive question is not shown back or kept anywhere on the page
+      if (d.sensitive) { $(".qtext", el).textContent = "Your question isn't shown or kept."; $(".qtext", el).classList.add("hidden-q"); }
+      else $(".qtext", el).textContent = d.question;
       $(".reason", el).textContent = d.outcome === "gap" ? "I can't answer that from these docs. " + d.reason + " Added to the doc gaps list." : d.reason;
       var dl = $(".meta", el);
-      [["Owner", d.rule.owner], ["System", d.rule.system], ["Rule", "line " + d.rule.line + (d.keyword ? ", matched “" + d.keyword + "”" : ", default")]]
+      [["Owner", d.rule.owner], ["System", d.rule.system], ["Rule", d.net ? "safety net (" + d.rule.label.toLowerCase() + ")" : d.sensitive ? "line " + d.rule.line : "line " + d.rule.line + (d.keyword ? ", matched “" + d.keyword + "”" : ", default")]]
         .forEach(function (kv) { var dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = kv[0]; dd.textContent = kv[1]; dl.appendChild(dt); dl.appendChild(dd); });
       var msg = E.slackMessage(d);
       $(".msg pre", el).textContent = msg;
@@ -199,16 +201,16 @@
   $("#mins").addEventListener("input", renderSaved);
 
   // ---------- question check (same cases as tests/eval.js) ----------
-  var EXPECT = { answer: "answer with citation", route: "route to owner", noanswer: "no answer" };
+  var EXPECT = { answer: "answer with citation", route: "route to owner", sensitive: "private route, nothing kept", noanswer: "no answer, log gap", safe: "not answered", atmost: "partial at most" };
   $("#runCheck").addEventListener("click", function () {
     var R = window.AP_EVAL.runAll(E, C), body = $("#checkBody"); body.textContent = "";
-    var sets = [["Main", R.main], ["Held out", R.holdout], ["Your file", R.local]], sum = [];
+    var sets = [["Main", R.main], ["Held out", R.holdout], ["Found in review", R.found], ["Your file", R.local]], sum = [];
     sets.forEach(function (st) {
       var rows = st[1], pass = rows.filter(function (r) { return r.ok; }).length, cw = rows.filter(function (r) { return r.confidentWrong; }).length;
       sum.push(st[0] + " " + pass + "/" + rows.length + (cw ? " (" + cw + " confident wrong)" : ""));
       rows.forEach(function (r) {
         var tr = document.createElement("tr");
-        var got = r.got === "partial" ? "partial answer" : r.got === "answered" ? "answer" : r.got === "routed" ? "routed to " + r.owner : "no answer";
+        var got = r.got === "partial" ? "partial answer" : r.got === "answered" ? "answer" : r.got === "sensitive" ? "private route to " + r.owner : r.got === "routed" ? "routed to " + r.owner : "no answer";
         if (r.gotCite) got += " (" + r.gotCite + ")";
         [st[0], r.q, EXPECT[r.expect], got].forEach(function (v) { var td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
         var td = document.createElement("td"); td.className = r.ok ? "pass" : "fail"; td.textContent = r.ok ? "pass" : (r.confidentWrong ? "WRONG ANSWER" : "miss"); tr.appendChild(td);
@@ -325,7 +327,7 @@
     state.listening = V.listen(state.key, {
       onState: voiceState,
       onInterim: function (t) { $("#q").value = t; },
-      onFinal: function (t) { state.listening = null; $("#q").value = ""; if (t) { $("#voiceStatus").textContent = "Heard: “" + t + "”"; ask(t); } else $("#voiceStatus").textContent = "Didn't catch anything."; },
+      onFinal: function (t) { state.listening = null; $("#q").value = ""; if (t) { var dv = ask(t); $("#voiceStatus").textContent = dv && dv.sensitive ? "Heard you. Sent to a person, and the words aren't kept." : "Heard: “" + t + "”"; } else $("#voiceStatus").textContent = "Didn't catch anything."; },
       onError: function (m) { state.listening = null; $("#voiceStatus").textContent = m; }
     });
   });
