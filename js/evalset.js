@@ -209,6 +209,26 @@
   var LOCAL_DOC = "# Sabbatical\nAfter four years, employees can take a four week paid sabbatical. Request it in BambooHR.\n\n# Jury duty\nJury duty is paid for up to ten days.";
   var LOCAL = [["How long is the sabbatical?", "answer", "local"], ["Is jury duty paid?", "answer", "local"], ["Is there a gym stipend?", "answer", "benefits-well"]];
 
+  // Added 2026-12-07: payroll questions that name a country outside the US go to the international owner
+  // (Oyster or SequoiaOne), not US payroll. "sys:" checks the routed system instead of the owner.
+  // The last five are controls: US payroll stays with payroll, a short paycheck stays private.
+  var COUNTRY_PAY = [
+    ["When is payday in the UK?", "route", "sys:Oyster"],
+    ["when do we get paid in london", "route", "sys:Oyster"],
+    ["How does payroll work in Singapore?", "route", "sys:Oyster"],
+    ["where do I find my payslip in India", "route", "sys:Oyster"],
+    ["whats the pay schedule in switzerland", "route", "sys:Oyster"],
+    ["how do i change my direct deposit, im in germany", "route", "sys:Oyster"],
+    ["When is payday in my country outside the US?", "route", "sys:Oyster"],
+    ["When is payday in Europe?", "route", "sys:Oyster"],
+    ["is overtime paid for employees in the uk", "route", "sys:Oyster"],
+    ["When is payday?", "route", "Payroll"],
+    ["what time does payroll hit", "route", "Payroll"],
+    ["how do i change my direct deposit", "route", "Payroll"],
+    ["My paycheck in London was short", "sensitive"],
+    ["my uk paycheck was wrong", "sensitive"]
+  ];
+
   function citeOk(cite, id) {
     if (cite === "local") return /^local-/.test(id);
     return String(cite || "").split("|").some(function (c) { return c && (c.slice(-1) === "-" ? id.indexOf(c) === 0 : id === c); });
@@ -219,7 +239,7 @@
     var cited = answered && d.passages.some(function (p) { return citeOk(third, p.p.id); });
     var ok = false;
     if (expect === "answer") ok = cited && (flag === "partial" ? d.outcome === "partial" : flag === "full" ? d.outcome === "answered" : true);
-    else if (expect === "route") ok = d.outcome === "routed" && (!third || d.rule.owner.indexOf(third) >= 0);
+    else if (expect === "route") ok = d.outcome === "routed" && (!third || (third.indexOf("sys:") === 0 ? d.rule.system.indexOf(third.slice(4)) >= 0 : d.rule.owner.indexOf(third) >= 0));
     else if (expect === "sensitive") {
       // the same record app.js keeps for a sensitive route, plus the Slack draft and webhook body
       var kept = JSON.stringify({ log: { outcome: d.outcome, sensitive: d.sensitive, rule: d.rule, at: d.at }, slack: E.slackMessage(d), hook: E.webhookPayload(d) }).toLowerCase();
@@ -240,9 +260,10 @@
       main: MAIN.map(function (r) { return judge(E, ix, rules, r); }),
       holdout: HOLDOUT.map(function (r) { return judge(E, ix, rules, r); }),
       found: FOUND.map(function (r) { return judge(E, ix, rules, r); }),
-      local: LOCAL.map(function (r) { return judge(E, ix2, rules, r); })
+      local: LOCAL.map(function (r) { return judge(E, ix2, rules, r); }),
+      countryPay: COUNTRY_PAY.map(function (r) { return judge(E, ix, rules, r); })
     };
   }
-  var api = { MAIN: MAIN, HOLDOUT: HOLDOUT, FOUND: FOUND, LOCAL: LOCAL, runAll: runAll };
+  var api = { MAIN: MAIN, HOLDOUT: HOLDOUT, FOUND: FOUND, LOCAL: LOCAL, COUNTRY_PAY: COUNTRY_PAY, runAll: runAll };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.AP_EVAL = api;
 })(this);

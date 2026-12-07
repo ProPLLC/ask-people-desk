@@ -5,11 +5,19 @@
   var $ = function (s, el) { return (el || document).querySelector(s); };
   document.documentElement.classList.add("js");
 
+  // ---------- the one switch for the onboarding tab ----------
+  // false removes the tab, its panel, the nav link, the new-hire sample chips and the #onboarding route.
+  var ONBOARDING_ENABLED = false;
+  if (!ONBOARDING_ENABLED) {
+    Array.prototype.forEach.call(document.querySelectorAll('.view-tabs, #onboarding, .top nav a[href="#onboarding"], [data-onb]'), function (n) { n.remove(); });
+    var pd = $("#p-desk"); pd.removeAttribute("role"); pd.removeAttribute("aria-labelledby");
+  }
+
   // ---------- theme (this visit only: the page stores nothing) ----------
   var root = document.documentElement;
   $("#theme").addEventListener("click", function () {
-    var dark = root.getAttribute("data-theme") ? root.getAttribute("data-theme") === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    var next = dark ? "light" : "dark";
+    // dark first: no attribute means dark; light is the opt-in
+    var next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
     root.setAttribute("data-theme", next);
   });
 
@@ -186,7 +194,7 @@
   $("#clear").addEventListener("click", function () { state.log = []; $("#feed").textContent = ""; $("#dots").textContent = ""; renderLedger(); });
 
   // tabs
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('#ledger [role="tab"]'));
   function selectTab(t) {
     tabs.forEach(function (x) { var on = x === t; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; $("#" + x.getAttribute("aria-controls")).hidden = !on; });
   }
@@ -211,7 +219,7 @@
   var EXPECT = { answer: "answer with citation", route: "route to owner", sensitive: "private route, nothing kept", noanswer: "no answer, log gap", safe: "not answered", atmost: "partial at most" };
   $("#runCheck").addEventListener("click", function () {
     var R = window.AP_EVAL.runAll(E, C), body = $("#checkBody"); body.textContent = "";
-    var sets = [["Main", R.main], ["Held out", R.holdout], ["Found in review", R.found], ["Your file", R.local]], sum = [];
+    var sets = [["Main", R.main], ["Held out", R.holdout], ["Found in review", R.found], ["Your file", R.local], ["Country pay", R.countryPay]], sum = [];
     sets.forEach(function (st) {
       var rows = st[1], pass = rows.filter(function (r) { return r.ok; }).length, cw = rows.filter(function (r) { return r.confidentWrong; }).length;
       sum.push(st[0] + " " + pass + "/" + rows.length + (cw ? " (" + cw + " confident wrong)" : ""));
@@ -366,11 +374,13 @@
     ticking = false;
     $(".top").classList.toggle("scrolled", window.scrollY > 8);
     checkReveal();
+    flowFrame(); depthFrame();
     var cur = null;
-    navLinks.forEach(function (a) { var t = $(a.getAttribute("href")); if (t && t.getBoundingClientRect().top < 140) cur = a; });
+    navLinks.forEach(function (a) { var t = $(a.getAttribute("href")); if (t && t.offsetParent && t.getBoundingClientRect().top < 140) cur = a; });
     navLinks.forEach(function (a) { a.classList.toggle("on", a === cur); if (a === cur) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
   }
   window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  window.addEventListener("resize", function () { flowArm(); onScroll(); });
 
   // ---------- hero: a live sort with the real engine ----------
   // Calls E.decide on four sample questions. Nothing is recorded in the session log or the
@@ -504,8 +514,188 @@
     $("#stage").classList.toggle("running", !stage.paused);
   });
 
+  // ---------- scroll scene: three sample questions travel down to the line ----------
+  // Decisions come from the engine with the default rules and the public pages, the same inputs the
+  // step text describes. Scroll progress (read once per frame) picks the question and how far along
+  // its route the dot is. Without .scene-on (reduced motion, short window, no JS) the scene is the
+  // static, complete picture in the HTML.
+  var FLOW = ["Do we have a 401(k) match?", "I want to file a complaint about my manager", "Is there a sabbatical program?"];
+  var flowD = (function () { var ix = E.buildIndex(C.PASSAGES), rules = E.parseRules(E.DEFAULT_RULES).rules; return FLOW.map(function (q) { return E.decide(q, ix, rules); }); })();
+  var flowEl = $("#flow"), flowSteps = Array.prototype.slice.call(document.querySelectorAll("#flowSteps li")), flowOn = false, flowLen = {};
+  var GATE_RULES_Y = 132, GATE_DOCS_Y = 216;
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function smooth(v) { v = clamp(v); return v * v * (3 - 2 * v); }
+  function flowLane(i) { return laneOf(flowD[i].outcome); }
+  function gate(id, state, text, color) {
+    var g = $("#" + id); g.classList.toggle("on", state === "on"); g.classList.toggle("skip", state === "skip");
+    if (color) g.style.setProperty("--gc", "var(--" + color + ")"); else g.style.removeProperty("--gc");
+    $("#" + id + "T").textContent = text;
+  }
+  function flowStatic() {
+    ["a", "r", "g"].forEach(function (k) { $("#fp" + k.toUpperCase()).style.strokeDashoffset = "0"; $("#fb" + k.toUpperCase()).classList.add("has"); $("#fn" + k.toUpperCase()).textContent = "1"; });
+    gate("fgRules", "", "Check the rules"); gate("fgDocs", "", "Search the docs");
+    $("#flowQ").textContent = "Three sample questions, one at a time"; $("#flowTicket").className = "scene-ticket";
+    $("#flowTicket small").textContent = "An employee asks";
+    flowSteps.forEach(function (li) { li.classList.remove("is-on", "is-past"); });
+    [0, 1, 2].forEach(function (j) { $("#fb" + j).style.setProperty("--p", "1"); });
+  }
+  function flowArm() {
+    var want = !reduceMotion.matches && window.innerHeight >= 560 && window.innerWidth >= 340;
+    root.classList.toggle("scene-on", want); flowOn = want;
+    if (!want) return flowStatic();
+    ["A", "R", "G"].forEach(function (k) { flowLen[k] = $("#fp" + k).getTotalLength(); });
+    flowFrame();
+  }
+  function flowFrame() {
+    if (!flowOn) return;
+    var r = flowEl.getBoundingClientRect(), vh = window.innerHeight, span = Math.max(1, r.height - vh);
+    if (r.bottom < -vh || r.top > vh * 2) return;
+    var p = Math.min(clamp(-r.top / span), 0.9999), qf = p * 3, i = Math.floor(qf), t = qf - i;
+    var d = flowD[i], k = flowLane(i), K = k.toUpperCase();
+    var s = smooth((t - 0.1) / 0.74);
+    // routes: earlier questions fully drawn, this one up to the dot, later ones not yet
+    [0, 1, 2].forEach(function (j) {
+      var kk = flowLane(j).toUpperCase(), lit = j < i ? 1 : j === i ? s : 0;
+      $("#fp" + kk).style.strokeDashoffset = String(1 - lit);
+      $("#fb" + j).style.setProperty("--p", clamp(qf - j).toFixed(3));
+    });
+    var pt = $("#fp" + K).getPointAtLength(flowLen[K] * s), dot = $("#fDot");
+    dot.setAttribute("class", "f-dot " + k);
+    dot.setAttribute("transform", "translate(" + pt.x.toFixed(1) + " " + pt.y.toFixed(1) + ")");
+    dot.style.opacity = String(smooth(t / 0.08) * (1 - smooth((t - 0.9) / 0.08)));
+    // gates: lit as the dot passes them
+    var y = pt.y, person = d.outcome === "routed";
+    if (y < GATE_RULES_Y - 4) gate("fgRules", "", "Check the rules");
+    else gate("fgRules", "on", person ? "Rule line " + d.rule.line + ": a person" : "No rule claims it", person ? "r" : "a");
+    if (person) gate("fgDocs", y >= GATE_RULES_Y + 20 ? "skip" : "", y >= GATE_RULES_Y + 20 ? "Not searched" : "Search the docs");
+    else if (y < GATE_DOCS_Y - 4) gate("fgDocs", "", "Search " + C.PASSAGES.length + " passages");
+    else if (d.outcome === "gap") gate("fgDocs", "on", "No passage covers it", "g");
+    else gate("fgDocs", "on", "Found: " + d.passages[0].p.title.split(": ").pop(), "a");
+    // bins: count what has landed
+    ["a", "r", "g"].forEach(function (kk) {
+      var n = 0; [0, 1, 2].forEach(function (j) { if (flowLane(j) === kk && (j < i || (j === i && t >= 0.9))) n++; });
+      $("#fb" + kk.toUpperCase()).classList.toggle("has", n > 0); $("#fn" + kk.toUpperCase()).textContent = String(n);
+    });
+    // ticket: a sensitive question blurs once a person rule claims it, then is replaced
+    var tk = $("#flowTicket"); $("#flowTicket small").textContent = "Question " + (i + 1) + " of 3";
+    if (d.sensitive && y >= GATE_RULES_Y + 40) { tk.className = "scene-ticket kept"; $("#flowQ").textContent = "Question not kept"; }
+    else { tk.className = "scene-ticket" + (d.sensitive && y >= GATE_RULES_Y ? " redact" : ""); $("#flowQ").textContent = FLOW[i]; }
+    flowSteps.forEach(function (li, j) { li.classList.toggle("is-on", j === i); li.classList.toggle("is-past", j < i); });
+  }
+
+  // ---------- section depth: --v (entering, 0 to 1) and --x (passing through, 0 to 1) ----------
+  var depthEls = Array.prototype.slice.call(document.querySelectorAll(".band"));
+  function depthFrame() {
+    if (!root.classList.contains("reveal-on")) return;
+    var vh = window.innerHeight;
+    depthEls.forEach(function (b) {
+      var r = b.getBoundingClientRect(); if (r.bottom < -40 || r.top > vh + 40) return;
+      b.style.setProperty("--v", smooth((vh - r.top) / (vh * 0.85)).toFixed(3));
+      b.style.setProperty("--x", clamp((vh - r.top) / (vh + r.height)).toFixed(3));
+    });
+  }
+
+  // ---------- onboarding plan (js/onboarding.js; questions go through the same engine) ----------
+  function onboardingInit() {
+    var O = window.AP_ONBOARD, views = [$("#v-desk"), $("#v-onb")], onbPlanNow = null;
+    function showView(id, focus) {
+      views.forEach(function (v) {
+        var on = v.id === id; v.setAttribute("aria-selected", on); v.tabIndex = on ? 0 : -1;
+        $("#" + v.getAttribute("aria-controls")).hidden = !on;
+      });
+      if (id === "v-onb") renderPlan();
+      if (focus) $("#" + id).focus();
+    }
+    views.forEach(function (v, i) {
+      v.addEventListener("click", function () { showView(v.id); });
+      v.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); showView(views[(i + 1) % 2].id, true); }
+      });
+    });
+    function nextMonday() {
+      var d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    O.ROLES.forEach(function (r) { var o = el("option", "", r.label); o.value = r.id; $("#onbRole").appendChild(o); });
+    O.COUNTRIES.forEach(function (c) { var o = el("option", "", c.label); o.value = c.id; $("#onbCountry").appendChild(o); });
+    $("#onbStart").value = nextMonday();
+    var STATUS_BADGE = { desk: "Desk answers", partial: "Desk answers in part", person: "A person owns this", posting: "From the job postings", placeholder: "Placeholder" };
+    function renderPlan() {
+      var p = O.plan({ role: $("#onbRole").value, country: $("#onbCountry").value, start: $("#onbStart").value, acquired: $("#onbAcq").checked }, E, state.ix, state.rules);
+      var box = $("#onbPlan"); box.textContent = ""; $("#onbNotes").textContent = "";
+      onbPlanNow = p;
+      $("#onbCsv").disabled = !p;
+      if (!p) { $("#onbSum").textContent = "Pick a start date to build the plan."; return; }
+      var n = { desk: 0, person: 0, posting: 0, placeholder: 0 };
+      p.items.forEach(function (it) { n[it.status === "partial" ? "desk" : it.status]++; });
+      $("#onbSum").textContent = p.items.length + " items for " + p.role.label + " in " + (p.country.name || p.country.label) + ", starting " + p.start + ": " +
+        n.desk + " the desk answers with a citation, " + n.person + " go to a person, " + n.posting + " from Deepgram's public job postings, " + n.placeholder + " placeholders.";
+      p.notes.forEach(function (t) { $("#onbNotes").appendChild(el("li", "", t)); });
+      p.phases.forEach(function (ph, pi) {
+        var its = p.items.filter(function (it) { return it.phase === ph.id; }); if (!its.length) return;
+        var li = el("li", "onb-phase"), head = el("div", "onb-phase-head");
+        head.appendChild(el("span", "onb-step", String(pi + 1)));
+        head.appendChild(el("h3", "", ph.label)); head.appendChild(el("span", "onb-when", its[0].date));
+        li.appendChild(head);
+        var ul = el("ul", "onb-items");
+        its.forEach(function (it) {
+          var k = it.status === "person" ? "r" : it.status === "placeholder" ? "g" : it.status === "posting" ? "p" : "a";
+          var row = el("li", "onb-item " + k), top = el("div", "onb-item-top");
+          top.appendChild(el("span", "badge", STATUS_BADGE[it.status]));
+          if (it.countrySpecific && !p.country.us && it.status === "person") top.appendChild(el("span", "onb-tag", "country-specific"));
+          if (it.roleSpecific) top.appendChild(el("span", "onb-tag", "role-specific"));
+          row.appendChild(top);
+          row.appendChild(el("p", "onb-text", it.text));
+          if (it.cites) {
+            row.appendChild(el("p", "onb-quote", it.answer));
+            var c = el("p", "onb-cite");
+            it.cites.forEach(function (ct, ci) {
+              if (ci) c.appendChild(document.createTextNode("; "));
+              c.appendChild(document.createTextNode(ct.title + " · "));
+              var a = el("a", "", ct.source); a.href = ct.url; a.target = "_blank"; a.rel = "noopener noreferrer"; c.appendChild(a);
+              c.appendChild(document.createTextNode(" · captured " + ct.captured));
+            });
+            row.appendChild(c);
+            if (it.note) row.appendChild(el("p", "onb-note", it.note));
+            if (it.source) {
+              var sc = el("p", "onb-cite", "Source: "), sa = el("a", "", it.source.source);
+              sa.href = it.source.url; sa.target = "_blank"; sa.rel = "noopener noreferrer";
+              sc.appendChild(sa); sc.appendChild(document.createTextNode(" · read " + it.source.captured)); row.appendChild(sc);
+            }
+          } else {
+            row.appendChild(el("p", "onb-owner", "Owner: " + it.owner + (it.system && it.system !== "none" ? " · " + it.system : "")));
+            if (it.note) row.appendChild(el("p", "onb-note", it.note));
+          }
+          if (it.q) {
+            var b = el("button", "link onb-ask", "Ask the desk"); b.type = "button";
+            b.setAttribute("aria-label", "Ask the desk: " + it.q);
+            b.addEventListener("click", function () { showView("v-desk"); ask(it.q); });
+            row.appendChild(b);
+          }
+          ul.appendChild(row);
+        });
+        li.appendChild(ul); box.appendChild(li);
+      });
+    }
+    ["#onbRole", "#onbCountry", "#onbStart", "#onbAcq"].forEach(function (s) { $(s).addEventListener("change", renderPlan); });
+    $("#onbForm").addEventListener("submit", function (e) { e.preventDefault(); });
+    $("#onbCsv").addEventListener("click", function () {
+      if (!onbPlanNow) return;
+      var blob = new Blob([O.toCsv(onbPlanNow)], { type: "text/csv" }), a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "onboarding-plan-" + onbPlanNow.role.id + "-" + onbPlanNow.country.id + "-" + onbPlanNow.start + ".csv";
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    });
+    $("#onbPrint").addEventListener("click", function () { window.print(); });
+    // the nav link and a shared #onboarding link open this view
+    function hashView() { if (location.hash === "#onboarding") { showView("v-onb"); $("#onboarding").scrollIntoView(); } }
+    window.addEventListener("hashchange", hashView);
+    $('.top nav a[href="#onboarding"]').addEventListener("click", function () { showView("v-onb"); });
+    hashView();
+  }
+
   // ---------- boot ----------
-  reindex(); renderLedger(); renderPersonList(); micReady(); onScroll();
+  reindex(); renderLedger(); renderPersonList(); micReady(); flowArm(); onScroll();
+  if (ONBOARDING_ENABLED) onboardingInit();
   stageSummary();
   if (reduceMotion.matches) stageInstant(); else stageRun();
 })();

@@ -9,11 +9,11 @@ function report(name, rows) {
   wrong.forEach(r => console.log(`  WRONG  ${r.q}  expected ${r.expect}${r.cite ? ":" + r.cite : ""}  got ${r.got}${r.gotCite ? ":" + r.gotCite : ""}`));
   return wrong.length;
 }
-const bad = report("main", R.main) + report("holdout", R.holdout) + report("found-in-review", R.found) + report("dropped-doc", R.local);
+const bad = report("main", R.main) + report("holdout", R.holdout) + report("found-in-review", R.found) + report("dropped-doc", R.local) + report("country-pay", R.countryPay);
 // privacy sweep: every sensitive route in every set keeps the question out of the log record, Slack draft and webhook
 const rules = E.parseRules(E.DEFAULT_RULES).rules, ix = E.buildIndex(C.PASSAGES);
 let sens = 0, leaks = 0;
-[].concat(V.MAIN, V.HOLDOUT, V.FOUND).forEach(row => {
+[].concat(V.MAIN, V.HOLDOUT, V.FOUND, V.COUNTRY_PAY).forEach(row => {
   const d = E.decide(row[0], ix, rules); if (!d.sensitive) return; sens++;
   const kept = JSON.stringify({ log: { outcome: d.outcome, sensitive: d.sensitive, rule: d.rule, at: d.at }, slack: E.slackMessage(d), hook: E.webhookPayload(d) }).toLowerCase();
   if (kept.includes(row[0].toLowerCase()) || E.webhookPayload(d).question !== null) { leaks++; console.log("  LEAK  " + row[0]); }

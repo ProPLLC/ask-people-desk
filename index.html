@@ -16,6 +16,7 @@
   <div class="wrap top-in">
     <a class="mark" href="#top" aria-label="Ask People, top of page"><span class="mark-dot" aria-hidden="true"></span>Ask People</a>
     <nav aria-label="Sections">
+      <a href="#onboarding">Onboarding</a>
       <a href="#line">Where the line is</a>
       <a href="#sources">Docs</a>
       <a href="#rules">Rules</a>
@@ -82,10 +83,10 @@
             <button type="button" class="chip" data-q="I want to file a complaint about my manager">Complaint about a manager</button>
             <button type="button" class="chip" data-q="Is there a sabbatical program?">Sabbatical?</button>
             <button type="button" class="chip" data-q="Can I expense a new monitor for my home office?">Expense a monitor?</button>
-            <span class="chip-break" aria-hidden="true"></span><span class="chip-label">New hires and other countries:</span>
-            <button type="button" class="chip" data-q="When do I get my laptop?">Laptop?</button>
-            <button type="button" class="chip" data-q="Who is my onboarding buddy?">Onboarding buddy?</button>
-            <button type="button" class="chip" data-q="Do employees in London get a 401(k) match?">London 401(k)?</button>
+            <span class="chip-break" aria-hidden="true" data-onb></span><span class="chip-label" data-onb>New hires and other countries:</span>
+            <button type="button" class="chip" data-onb data-q="When do I get my laptop?">Laptop?</button>
+            <button type="button" class="chip" data-onb data-q="Who is my onboarding buddy?">Onboarding buddy?</button>
+            <button type="button" class="chip" data-onb data-q="Do employees in London get a 401(k) match?">London 401(k)?</button>
             <button type="button" class="chip run-all" id="runAll">Run all samples</button>
           </div>
       </div>
@@ -93,7 +94,13 @@
   </section>
 
   <section class="deskband" aria-label="Your questions and what the desk did">
-    <div class="wrap desk-grid">
+    <div class="wrap">
+      <div class="view-tabs" role="tablist" aria-label="Desk views">
+        <button role="tab" type="button" id="v-desk" aria-controls="p-desk" aria-selected="true">Ask the desk</button>
+        <button role="tab" type="button" id="v-onb" aria-controls="onboarding" aria-selected="false" tabindex="-1">Onboarding plan</button>
+      </div>
+    </div>
+    <div class="wrap desk-grid" id="p-desk" role="tabpanel" aria-labelledby="v-desk">
       <div class="feed-col">
         <div class="feed-head"><h2>Answers</h2><p>Newest first</p></div>
         <div class="feed" id="feed" aria-live="polite">
@@ -142,6 +149,94 @@
         <p class="fine">Nothing here is saved. Close the tab and it's gone.</p>
       </aside>
     </div>
+
+    <div class="wrap onb" id="onboarding" role="tabpanel" aria-labelledby="v-onb" hidden>
+      <div class="onb-head">
+        <h2 class="onb-title">The first 30 days, sorted the same way</h2>
+        <p>Pick a role, a country and a start date. Every item says whether the desk can answer it, quoting the passage, or which person owns it. Benefits, payroll, public holidays and equipment shipping outside the US go to a person. Anything Deepgram hasn't published is a placeholder for your People team to fill in.</p>
+      </div>
+      <form class="onb-form" id="onbForm" autocomplete="off">
+        <label for="onbRole">Role family<select id="onbRole"></select></label>
+        <label for="onbCountry">Country or region<select id="onbCountry"></select></label>
+        <label for="onbStart">Start date<input type="date" id="onbStart" required></label>
+        <label class="check onb-acq"><input type="checkbox" id="onbAcq"> Joining with an acquired team</label>
+      </form>
+      <p class="fine onb-hol">Start dates are checked only against fixed-date national public holidays, such as January 1 and December 25. Moving holidays (Thanksgiving, Easter, Lunar New Year, Diwali), substitute days when a holiday falls on a weekend, and local or regional holidays are not checked.</p>
+      <div class="onb-bar">
+        <p class="onb-sum" id="onbSum" role="status" aria-live="polite"></p>
+        <div class="row onb-actions">
+          <button type="button" class="btn small" id="onbCsv">Export plan (CSV)</button>
+          <button type="button" class="btn small ghost" id="onbPrint">Print</button>
+        </div>
+      </div>
+      <ul class="onb-notes" id="onbNotes"></ul>
+      <ol class="onb-plan" id="onbPlan"></ol>
+      <p class="fine onb-foot">Built from Deepgram's public careers page and the People AI Operations Specialist posting (captured 2026-12-02), run through the same rules and docs as the desk. Load your handbook under Docs and the plan answers more on its own. Role families and countries come from Deepgram's public job board on 2026-12-02. The role-specific tools item lists the tools and languages named in that family's open postings on the same board, read 2026-12-07; a family whose postings name none gets a placeholder. Owners and systems are my guesses from the posting.</p>
+    </div>
+  </section>
+
+  <section class="scene" id="flow" aria-labelledby="flowTitle">
+    <div class="scene-pin">
+      <div class="wrap scene-grid">
+        <div class="scene-copy">
+          <p class="eyebrow">How a question travels</p>
+          <h2 class="h2" id="flowTitle">Three questions, three ways out.</h2>
+          <ol class="scene-steps" id="flowSteps">
+            <li data-k="a"><p class="scene-q">“Do we have a 401(k) match?”</p><p>No rule claims it, so the desk searches the docs. A passage on the careers page proves it, so it answers and quotes that passage with its source.</p></li>
+            <li data-k="r"><p class="scene-q">“I want to file a complaint about my manager”</p><p>Complaints are on the always-a-person list, so the docs are never searched. It goes to an HRBP lead as a private message, and the question isn't kept.</p></li>
+            <li data-k="g"><p class="scene-q">“Is there a sabbatical program?”</p><p>No rule claims it and no passage covers it. The desk says it can't answer, drafts a note to People Ops and adds the question to the doc gaps list.</p></li>
+          </ol>
+          <div class="scene-bar" aria-hidden="true"><span><i id="fb0"></i></span><span><i id="fb1"></i></span><span><i id="fb2"></i></span></div>
+        </div>
+        <div class="scene-stage" aria-hidden="true">
+          <div class="scene-ticket" id="flowTicket"><small>An employee asks</small><span id="flowQ">Three sample questions, one at a time</span></div>
+          <svg class="flow" viewBox="0 0 560 600" focusable="false">
+            <g class="f-paths">
+              <path class="f-base" d="M280 20 V300 C280 380 100 380 100 470"/>
+              <path class="f-base" d="M280 20 V300 C280 380 460 380 460 470"/>
+              <path class="f-base" d="M280 20 V148 C226 172 226 276 280 300 V470"/>
+              <path class="f-lit a" id="fpA" pathLength="1" d="M280 20 V300 C280 380 100 380 100 470"/>
+              <path class="f-lit g" id="fpG" pathLength="1" d="M280 20 V300 C280 380 460 380 460 470"/>
+              <path class="f-lit r" id="fpR" pathLength="1" d="M280 20 V148 C226 172 226 276 280 300 V470"/>
+            </g>
+            <g class="f-line">
+              <line x1="16" y1="300" x2="544" y2="300"/>
+              <rect class="f-line-tag" x="16" y="286" width="84" height="28" rx="14"/>
+              <text x="58" y="305" text-anchor="middle">The line</text>
+            </g>
+            <g class="f-gate" id="fgRules">
+              <rect x="320" y="112" width="214" height="40" rx="20"/>
+              <line class="f-gate-arm" x1="288" y1="132" x2="320" y2="132"/><circle class="f-gate-dot" cx="280" cy="132" r="7"/>
+              <text x="338" y="137" id="fgRulesT">Check the rules</text>
+            </g>
+            <g class="f-gate" id="fgDocs">
+              <rect x="320" y="196" width="214" height="40" rx="20"/>
+              <line class="f-gate-arm" x1="288" y1="216" x2="320" y2="216"/><circle class="f-gate-dot" cx="280" cy="216" r="7"/>
+              <text x="338" y="221" id="fgDocsT">Search the docs</text>
+            </g>
+            <g class="f-bin a" id="fbA">
+              <rect x="22" y="470" width="156" height="112" rx="18"/>
+              <text class="f-n" x="40" y="512" id="fnA">1</text>
+              <text class="f-k" x="40" y="536">Answered with</text><text class="f-k" x="40" y="554">a citation</text>
+              <text class="f-chip" x="40" y="572" id="fcA">401(k) match</text>
+            </g>
+            <g class="f-bin r" id="fbR">
+              <rect x="202" y="470" width="156" height="112" rx="18"/>
+              <text class="f-n" x="220" y="512" id="fnR">1</text>
+              <text class="f-k" x="220" y="536">Sent to</text><text class="f-k" x="220" y="554">a person</text>
+              <text class="f-chip" x="220" y="572" id="fcR">Question not kept</text>
+            </g>
+            <g class="f-bin g" id="fbG">
+              <rect x="382" y="470" width="156" height="112" rx="18"/>
+              <text class="f-n" x="400" y="512" id="fnG">1</text>
+              <text class="f-k" x="400" y="536">Docs couldn't</text><text class="f-k" x="400" y="554">answer</text>
+              <text class="f-chip" x="400" y="572" id="fcG">Sabbatical program</text>
+            </g>
+            <g class="f-dot" id="fDot"><circle class="f-dot-glow" r="24"/><circle class="f-dot-halo" r="14"/><circle class="f-dot-core" r="8"/></g>
+          </svg>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="band" id="line">
@@ -172,7 +267,7 @@
           <p class="col-k">Docs are silent</p>
           <h3>Says "I can't answer that"</h3>
           <p>No passage, no answer. It names the likely owner and system, drafts a Slack message, and adds the question to the doc gaps list. Export that list and you have the next handbook edits, ranked by what people actually ask.</p>
-          <p>Every change is checked against 177 employee questions, including ones it must refuse and near-miss traps. 110 of them came from two rounds of hand review that caught misses the first sets didn't. You can run the same check here.</p>
+          <p>Every change is checked against 191 employee questions, including ones it must refuse and near-miss traps. 110 of them came from two rounds of hand review that caught misses the first sets didn't, and 14 check that payroll questions outside the US reach the international owner. You can run the same check here.</p>
           <button type="button" class="btn small" id="runCheck">Run the question check</button>
         </article>
       </div>
@@ -183,7 +278,7 @@
           <thead><tr><th scope="col">Set</th><th scope="col">Question</th><th scope="col">Expected</th><th scope="col">Got</th><th scope="col">Result</th></tr></thead>
           <tbody id="checkBody"></tbody>
         </table></div>
-        <p class="fine">Runs on Deepgram's public pages and the default rules, whatever you changed above. "Main" is the set I tuned on; "Held out" was written after tuning stopped; "Found in review" holds questions a reviewer typed by hand, two of which the first version got wrong (it answered "what day do we get paid" from "Paid company holidays" and logged a complaint about a yelling manager as a doc gap), plus my own casual phrasings with typos, then a second round of plain benefit questions it wrongly refused ("is dental included") and near-miss traps it must not answer ("do we get paid for holidays we work"); "Your file" uses a short sample handbook.</p>
+        <p class="fine">Runs on Deepgram's public pages and the default rules, whatever you changed above. "Main" is the set I tuned on; "Held out" was written after tuning stopped; "Found in review" holds questions a reviewer typed by hand, two of which the first version got wrong (it answered "what day do we get paid" from "Paid company holidays" and logged a complaint about a yelling manager as a doc gap), plus my own casual phrasings with typos, then a second round of plain benefit questions it wrongly refused ("is dental included") and near-miss traps it must not answer ("do we get paid for holidays we work"); "Your file" uses a short sample handbook; "Country pay" checks that payday and payroll questions naming a country outside the US go to the international owner, while US payroll and short-paycheck questions stay where they were.</p>
       </div>
     </div>
   </section>
@@ -212,9 +307,11 @@
         <label class="check"><input type="checkbox" id="usePublic" checked> Include Deepgram's public pages</label>
         <p class="fine" id="docCount"></p>
       </div>
-      <div class="passages-wrap reveal d1">
-        <h3 class="h3">Loaded passages</h3>
-        <div class="passages" id="passages"></div>
+      <div class="pages">
+        <div class="passages-wrap reveal d1">
+          <h3 class="h3">Loaded passages</h3>
+          <div class="passages" id="passages"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -315,6 +412,7 @@
 <script src="js/corpus.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/evalset.js"></script>
+<script src="js/onboarding.js"></script>
 <script src="js/voice.js"></script>
 <script src="js/app.js"></script>
 </body>
