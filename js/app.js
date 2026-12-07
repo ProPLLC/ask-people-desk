@@ -24,6 +24,7 @@
   function ask(question, opts) {
     var d = E.decide(question, state.ix, state.rules);
     if (!d) return;
+    stageHandoff();
     record(d);
     var card = render(d);
     var ef = $("#emptyFeed"); if (ef) ef.remove();
@@ -63,6 +64,12 @@
     $("#csv").disabled = !g.length;
     renderSaved();
     $("#t-g").textContent = "Doc gaps" + (g.length ? " (" + g.length + ")" : "");
+    // proportion bars (CSSOM custom property, allowed under style-src 'self')
+    var tot = state.log.length;
+    [["#bA", a.length], ["#bR", r.length], ["#bG", state.log.filter(function (e) { return e.outcome === "gap"; }).length]].forEach(function (b) {
+      $(b[0]).style.setProperty("--p", tot ? (b[1] / tot).toFixed(3) : "0");
+    });
+    $("#ledger").classList.toggle("has-log", tot > 0);
   }
   function renderSaved() {
     var m = Math.max(0, parseFloat($("#mins").value) || 0);
@@ -332,13 +339,173 @@
     });
   });
 
-  // ---------- scroll reveal ----------
-  var rev = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window) {
-    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -8% 0px" });
-    Array.prototype.forEach.call(rev, function (el) { io.observe(el); });
-  } else Array.prototype.forEach.call(rev, function (el) { el.classList.add("in"); });
+  // ---------- scroll reveal: never leaves content hidden ----------
+  // Hidden state only exists while <html> has .reveal-on. Elements already on screen, an
+  // observer hit, a scroll check and a 2.5 s timer all add .in, whichever comes first.
+  var reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  var rev = Array.prototype.slice.call(document.querySelectorAll(".reveal, .divide"));
+  function showAll() { rev.forEach(function (el) { el.classList.add("in"); }); }
+  function checkReveal() {
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    rev.forEach(function (el) { if (!el.classList.contains("in") && el.getBoundingClientRect().top < h * 0.94) el.classList.add("in"); });
+  }
+  if (!reduceMotion.matches) {
+    root.classList.add("reveal-on");
+    checkReveal();
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { threshold: 0, rootMargin: "0px 0px -4% 0px" });
+      rev.forEach(function (el) { io.observe(el); });
+    }
+    setTimeout(showAll, 2500);
+  } else showAll();
+
+  // header shadow, scroll check and current-section highlight, one rAF per scroll burst
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll(".top nav a"));
+  var ticking = false;
+  function onScroll() {
+    ticking = false;
+    $(".top").classList.toggle("scrolled", window.scrollY > 8);
+    checkReveal();
+    var cur = null;
+    navLinks.forEach(function (a) { var t = $(a.getAttribute("href")); if (t && t.getBoundingClientRect().top < 140) cur = a; });
+    navLinks.forEach(function (a) { a.classList.toggle("on", a === cur); if (a === cur) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+  }
+  window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+
+  // ---------- hero: a live sort with the real engine ----------
+  // Calls E.decide on four sample questions. Nothing is recorded in the session log or the
+  // ledger. The sensitive sample is typed (it is one of the sample chips), then blurred and
+  // replaced, which is what the desk does with a real sensitive question.
+  var DEMO = ["Do we have a 401(k) match?", "I want to file a complaint about my manager", "How many vacation days do I get?", "Is there a sabbatical program?"];
+  var stage = { tok: 0, paused: false, done: false, n: { a: 0, r: 0, g: 0 } };
+  function laneOf(o) { return o === "routed" ? "r" : o === "gap" ? "g" : "a"; }
+  function chipLabel(q) {
+    var b = Array.prototype.filter.call(document.querySelectorAll(".chip[data-q]"), function (c) { return c.getAttribute("data-q") === q; })[0];
+    return b ? b.textContent : q;
+  }
+  function badgeText(o) { return o === "answered" ? "Answered from the docs" : o === "partial" ? "Partly answered from the docs" : o === "routed" ? "Sent to a person" : "Docs can't answer this"; }
+  function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+  function wait(ms, tok) {
+    return new Promise(function (res, rej) {
+      var left = ms, last = Date.now();
+      (function tick() {
+        if (tok !== stage.tok) return rej(new Error("stopped"));
+        var now = Date.now(); if (!stage.paused) left -= now - last; last = now;
+        if (left <= 0) res(); else setTimeout(tick, Math.min(left, 60));
+      })();
+    });
+  }
+  function stepSet(id, st, text) {
+    var li = $("#" + id); li.classList.toggle("on", st === "on"); li.classList.toggle("done", st === "done");
+    if (text) li.textContent = text;
+  }
+  function stepsReset() {
+    stepSet("stepRules", "", "Check the rules");
+    stepSet("stepDocs", "", "Search " + passages().length + " passages");
+    stepSet("stepOut", "", "Decide");
+  }
+  function outcomeCard(d) {
+    var k = laneOf(d.outcome), box = el("div", "so " + k);
+    box.appendChild(el("span", "badge", badgeText(d.outcome)));
+    if (k === "a") {
+      var p = d.passages[0];
+      box.appendChild(el("p", "so-quote", p.lines[0]));
+      if (d.outcome === "partial" && d.notes && d.notes[0]) box.appendChild(el("p", "", d.notes[0]));
+      box.appendChild(el("small", "", "From " + p.p.title + " · " + p.p.src.name));
+    } else if (d.outcome === "routed") {
+      box.appendChild(el("p", "", "To " + d.rule.owner + (d.sensitive ? ", as a private message. The question isn't kept." : ".")));
+      box.appendChild(el("small", "", "Rule line " + d.rule.line + ": " + d.rule.label + (d.sensitive ? ", always a person" : "")));
+    } else {
+      box.appendChild(el("p", "", "No passage covers it, so no answer. Logged as a doc gap."));
+      box.appendChild(el("small", "", "Drafted a Slack message to " + d.rule.owner));
+    }
+    return box;
+  }
+  function dropInLane(q, d) {
+    var k = laneOf(d.outcome), li = el("li", d.sensitive ? "hidden-q" : "", d.sensitive ? "Question not kept" : chipLabel(q));
+    $("#sl" + k.toUpperCase()).appendChild(li);
+    stage.n[k] += 1;
+    var b = $("#s" + k.toUpperCase()); b.textContent = stage.n[k]; b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump");
+  }
+  function stageClear() {
+    stage.n = { a: 0, r: 0, g: 0 };
+    ["A", "R", "G"].forEach(function (k) { $("#s" + k).textContent = "0"; $("#sl" + k).textContent = ""; });
+    $("#stageOut").textContent = ""; $("#stageText").textContent = ""; $("#stageText").className = "";
+    stepsReset();
+  }
+  function playOne(q, tok) {
+    var d = E.decide(q, state.ix, state.rules), k = laneOf(d.outcome);
+    var txt = $("#stageText"), out = $("#stageOut"), caret = $("#stageCaret"), old = out.firstElementChild, i = 0;
+    stepsReset(); $("#stageWho").textContent = "An employee asks";
+    if (old) old.classList.add("leaving");
+    txt.className = ""; txt.textContent = ""; caret.hidden = false;
+    function type() {
+      if (i >= q.length) return Promise.resolve();
+      i += 1; txt.textContent = q.slice(0, i);
+      return wait(q.charAt(i - 1) === " " ? 55 : 28, tok).then(type);
+    }
+    return wait(old ? 380 : 120, tok).then(function () { out.textContent = ""; return type(); })
+      .then(function () { caret.hidden = true; stepSet("stepRules", "on"); return wait(420, tok); })
+      .then(function () {
+        stepSet("stepRules", "done", d.rule.mode === "docs" ? "Rules: docs first" : "Rule line " + d.rule.line);
+        if (d.outcome === "routed") { stepSet("stepDocs", "done", "Docs not searched"); return wait(260, tok); }
+        stepSet("stepDocs", "on"); return wait(560, tok).then(function () { stepSet("stepDocs", "done"); });
+      })
+      .then(function () {
+        stepSet("stepOut", "done", k === "a" ? "Quote it" : d.outcome === "routed" ? "Hand to a person" : "Log the gap");
+        if (d.sensitive) { txt.className = "redact"; }
+        out.appendChild(outcomeCard(d));
+        return wait(d.sensitive ? 900 : 300, tok);
+      })
+      .then(function () {
+        if (d.sensitive) { txt.className = "redacted-note"; txt.textContent = "Question not kept"; $("#stageWho").textContent = "Sent privately"; }
+        return wait(1300, tok);
+      })
+      .then(function () { dropInLane(q, d); return wait(520, tok); });
+  }
+  function stageFinal(msg) {
+    $("#stageText").className = ""; $("#stageText").textContent = msg; $("#stageCaret").hidden = true;
+    $("#stageWho").textContent = "Your turn";
+    $("#stage").classList.remove("running"); stage.done = true;
+    $("#stagePlay").textContent = "Replay";
+  }
+  function stageSummary() {
+    // static text for screen readers, from the same decisions the animation shows
+    $("#stageSr").textContent = "Four sample questions, sorted by the engine: " + DEMO.map(function (q) {
+      var d = E.decide(q, state.ix, state.rules);
+      return (d.sensitive ? "a sensitive question, not kept" : "“" + q + "”") + ": " + badgeText(d.outcome).toLowerCase();
+    }).join("; ") + ".";
+  }
+  function stageInstant() {
+    stage.tok += 1; stageClear();
+    var last = null;
+    DEMO.forEach(function (q) { var d = E.decide(q, state.ix, state.rules); dropInLane(q, d); last = d; });
+    $("#stageOut").appendChild(outcomeCard(last));
+    ["stepRules", "stepDocs", "stepOut"].forEach(function (id) { stepSet(id, "done"); });
+    stageFinal("Ask the desk anything.");
+  }
+  function stageRun() {
+    var tok = ++stage.tok; stage.paused = false; stage.done = false; stageClear();
+    $("#stage").classList.add("running"); $("#stagePlay").textContent = "Pause";
+    DEMO.reduce(function (pr, q) { return pr.then(function () { return playOne(q, tok); }); }, wait(500, tok))
+      .then(function () {
+        stageFinal("Ask the desk anything.");
+        var a = $("#ask"); a.classList.remove("nudge"); void a.offsetWidth; a.classList.add("nudge");
+      }, function () { /* stopped */ });
+  }
+  function stageHandoff() {
+    // the visitor asked something: stop the demo where the lanes are complete, no more motion
+    if (!stage.done) stageInstant();
+  }
+  $("#stagePlay").addEventListener("click", function () {
+    if (stage.done) { if (reduceMotion.matches) stageInstant(); else stageRun(); return; }
+    stage.paused = !stage.paused;
+    $("#stagePlay").textContent = stage.paused ? "Play" : "Pause";
+    $("#stage").classList.toggle("running", !stage.paused);
+  });
 
   // ---------- boot ----------
-  reindex(); renderLedger(); renderPersonList(); micReady();
+  reindex(); renderLedger(); renderPersonList(); micReady(); onScroll();
+  stageSummary();
+  if (reduceMotion.matches) stageInstant(); else stageRun();
 })();
