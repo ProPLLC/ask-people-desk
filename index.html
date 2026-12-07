@@ -206,7 +206,7 @@
         <p>One honest note: I built the voice path from your public API docs and tested it against a local stand-in, not your live service. If it misbehaves, the typed desk above is the demo.</p>
         <ul class="tight checks">
           <li>The key stays in a variable in this tab. Not saved, not logged. <b>Forget key</b> clears it, closing the tab does too.</li>
-          <li>The only network connections are WebSockets to <code>api.deepgram.com</code>. The page's Content-Security-Policy blocks every other host, so it couldn't send the key elsewhere if it tried.</li>
+          <li>The only network connections are WebSockets to <code>api.deepgram.com</code>. The page's Content-Security-Policy limits script connections to that one host. That covers fetch, WebSocket and form posts; it isn't a guarantee against every possible browser channel, so use a short-lived token if you'd rather not paste a key.</li>
           <li>To check: it's static files with readable source (<code>js/voice.js</code> is about 120 lines). Open DevTools, Network tab, and watch.</li>
           <li>Better than a key: a temporary token from <code>POST /v1/auth/grant</code> with <code>ttl_seconds</code> set. Tokens starting with <code>eyJ</code> are sent as bearer tokens.</li>
         </ul>
