@@ -16,8 +16,8 @@
   // ---------- theme (this visit only: the page stores nothing) ----------
   var root = document.documentElement;
   $("#theme").addEventListener("click", function () {
-    // dark first: no attribute means dark; light is the opt-in
-    var next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+    // light first: no attribute means light; dark is the opt-in
+    var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
     root.setAttribute("data-theme", next);
   });
 
@@ -32,7 +32,6 @@
   function ask(question, opts) {
     var d = E.decide(question, state.ix, state.rules);
     if (!d) return;
-    stageHandoff();
     record(d);
     var card = render(d);
     var ef = $("#emptyFeed"); if (ef) ef.remove();
@@ -56,7 +55,6 @@
     // sensitive questions: keep category, owner and time only
     state.log.push(d.sensitive ? { outcome: d.outcome, sensitive: true, rule: d.rule, at: d.at } : d);
     renderLedger(d.outcome);
-    sortDot(d.outcome);
   }
 
   function renderLedger(bump) {
@@ -98,17 +96,6 @@
     });
   }
   function time(iso) { return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
-
-  // a dot drops from the intake into its lane
-  function sortDot(outcome) {
-    var box = $("#dots"), dot = document.createElement("span"), cls = outcome === "partial" ? "a" : outcome === "answered" ? "a" : outcome === "routed" ? "r" : "g";
-    dot.className = "qdot"; box.appendChild(dot);
-    var w = box.clientWidth, lane = { a: 0, r: 1, g: 2 }[cls];
-    var x = (w / 3) * lane + (w / 6) - w / 2 + (Math.random() * 30 - 15), y = 58 + Math.random() * 22;
-    void dot.offsetWidth; // commit the start position so the move animates without waiting for a frame callback
-    dot.classList.add(cls); dot.style.transform = "translate(" + x + "px," + y + "px)";
-    var dots = box.querySelectorAll(".qdot"); if (dots.length > 24) dots[0].remove();
-  }
 
   // ---------- cards ----------
   function render(d) {
@@ -191,7 +178,7 @@
     var qs = Array.prototype.map.call(document.querySelectorAll(".chip[data-q]"), function (b) { return b.getAttribute("data-q"); });
     qs.forEach(function (q, i) { setTimeout(function () { ask(q, { quiet: i < qs.length - 1 }); }, i * 260); });
   });
-  $("#clear").addEventListener("click", function () { state.log = []; $("#feed").textContent = ""; $("#dots").textContent = ""; renderLedger(); });
+  $("#clear").addEventListener("click", function () { state.log = []; $("#feed").textContent = ""; renderLedger(); });
 
   // tabs
   var tabs = Array.prototype.slice.call(document.querySelectorAll('#ledger [role="tab"]'));
@@ -374,7 +361,7 @@
     ticking = false;
     $(".top").classList.toggle("scrolled", window.scrollY > 8);
     checkReveal();
-    flowFrame(); depthFrame();
+    flowFrame();
     var cur = null;
     navLinks.forEach(function (a) { var t = $(a.getAttribute("href")); if (t && t.offsetParent && t.getBoundingClientRect().top < 140) cur = a; });
     navLinks.forEach(function (a) { a.classList.toggle("on", a === cur); if (a === cur) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
@@ -382,137 +369,8 @@
   window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   window.addEventListener("resize", function () { flowArm(); onScroll(); });
 
-  // ---------- hero: a live sort with the real engine ----------
-  // Calls E.decide on four sample questions. Nothing is recorded in the session log or the
-  // ledger. The sensitive sample is typed (it is one of the sample chips), then blurred and
-  // replaced, which is what the desk does with a real sensitive question.
-  var DEMO = ["Do we have a 401(k) match?", "I want to file a complaint about my manager", "How many vacation days do I get?", "Is there a sabbatical program?"];
-  var stage = { tok: 0, paused: false, done: false, n: { a: 0, r: 0, g: 0 } };
   function laneOf(o) { return o === "routed" ? "r" : o === "gap" ? "g" : "a"; }
-  function chipLabel(q) {
-    var b = Array.prototype.filter.call(document.querySelectorAll(".chip[data-q]"), function (c) { return c.getAttribute("data-q") === q; })[0];
-    return b ? b.textContent : q;
-  }
-  function badgeText(o) { return o === "answered" ? "Answered from the docs" : o === "partial" ? "Partly answered from the docs" : o === "routed" ? "Sent to a person" : "Docs can't answer this"; }
   function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
-  function wait(ms, tok) {
-    return new Promise(function (res, rej) {
-      var left = ms, last = Date.now();
-      (function tick() {
-        if (tok !== stage.tok) return rej(new Error("stopped"));
-        var now = Date.now(); if (!stage.paused) left -= now - last; last = now;
-        if (left <= 0) res(); else setTimeout(tick, Math.min(left, 60));
-      })();
-    });
-  }
-  function stepSet(id, st, text) {
-    var li = $("#" + id); li.classList.toggle("on", st === "on"); li.classList.toggle("done", st === "done");
-    if (text) li.textContent = text;
-  }
-  function stepsReset() {
-    stepSet("stepRules", "", "Check the rules");
-    stepSet("stepDocs", "", "Search " + passages().length + " passages");
-    stepSet("stepOut", "", "Decide");
-  }
-  function outcomeCard(d) {
-    var k = laneOf(d.outcome), box = el("div", "so " + k);
-    box.appendChild(el("span", "badge", badgeText(d.outcome)));
-    if (k === "a") {
-      var p = d.passages[0];
-      box.appendChild(el("p", "so-quote", p.lines[0]));
-      if (d.outcome === "partial" && d.notes && d.notes[0]) box.appendChild(el("p", "", d.notes[0]));
-      box.appendChild(el("small", "", "From " + p.p.title + " · " + p.p.src.name));
-    } else if (d.outcome === "routed") {
-      box.appendChild(el("p", "", "To " + d.rule.owner + (d.sensitive ? ", as a private message. The question isn't kept." : ".")));
-      box.appendChild(el("small", "", "Rule line " + d.rule.line + ": " + d.rule.label + (d.sensitive ? ", always a person" : "")));
-    } else {
-      box.appendChild(el("p", "", "No passage covers it, so no answer. Logged as a doc gap."));
-      box.appendChild(el("small", "", "Drafted a Slack message to " + d.rule.owner));
-    }
-    return box;
-  }
-  function dropInLane(q, d) {
-    var k = laneOf(d.outcome), li = el("li", d.sensitive ? "hidden-q" : "", d.sensitive ? "Question not kept" : chipLabel(q));
-    $("#sl" + k.toUpperCase()).appendChild(li);
-    stage.n[k] += 1;
-    var b = $("#s" + k.toUpperCase()); b.textContent = stage.n[k]; b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump");
-  }
-  function stageClear() {
-    stage.n = { a: 0, r: 0, g: 0 };
-    ["A", "R", "G"].forEach(function (k) { $("#s" + k).textContent = "0"; $("#sl" + k).textContent = ""; });
-    $("#stageOut").textContent = ""; $("#stageText").textContent = ""; $("#stageText").className = "";
-    stepsReset();
-  }
-  function playOne(q, tok) {
-    var d = E.decide(q, state.ix, state.rules), k = laneOf(d.outcome);
-    var txt = $("#stageText"), out = $("#stageOut"), caret = $("#stageCaret"), old = out.firstElementChild, i = 0;
-    stepsReset(); $("#stageWho").textContent = "An employee asks";
-    if (old) old.classList.add("leaving");
-    txt.className = ""; txt.textContent = ""; caret.hidden = false;
-    function type() {
-      if (i >= q.length) return Promise.resolve();
-      i += 1; txt.textContent = q.slice(0, i);
-      return wait(q.charAt(i - 1) === " " ? 55 : 28, tok).then(type);
-    }
-    return wait(old ? 380 : 120, tok).then(function () { out.textContent = ""; return type(); })
-      .then(function () { caret.hidden = true; stepSet("stepRules", "on"); return wait(420, tok); })
-      .then(function () {
-        stepSet("stepRules", "done", d.rule.mode === "docs" ? "Rules: docs first" : "Rule line " + d.rule.line);
-        if (d.outcome === "routed") { stepSet("stepDocs", "done", "Docs not searched"); return wait(260, tok); }
-        stepSet("stepDocs", "on"); return wait(560, tok).then(function () { stepSet("stepDocs", "done"); });
-      })
-      .then(function () {
-        stepSet("stepOut", "done", k === "a" ? "Quote it" : d.outcome === "routed" ? "Hand to a person" : "Log the gap");
-        if (d.sensitive) { txt.className = "redact"; }
-        out.appendChild(outcomeCard(d));
-        return wait(d.sensitive ? 900 : 300, tok);
-      })
-      .then(function () {
-        if (d.sensitive) { txt.className = "redacted-note"; txt.textContent = "Question not kept"; $("#stageWho").textContent = "Sent privately"; }
-        return wait(1300, tok);
-      })
-      .then(function () { dropInLane(q, d); return wait(520, tok); });
-  }
-  function stageFinal(msg) {
-    $("#stageText").className = ""; $("#stageText").textContent = msg; $("#stageCaret").hidden = true;
-    $("#stageWho").textContent = "Your turn";
-    $("#stage").classList.remove("running"); stage.done = true;
-    $("#stagePlay").textContent = "Replay";
-  }
-  function stageSummary() {
-    // static text for screen readers, from the same decisions the animation shows
-    $("#stageSr").textContent = "Four sample questions, sorted by the engine: " + DEMO.map(function (q) {
-      var d = E.decide(q, state.ix, state.rules);
-      return (d.sensitive ? "a sensitive question, not kept" : "“" + q + "”") + ": " + badgeText(d.outcome).toLowerCase();
-    }).join("; ") + ".";
-  }
-  function stageInstant() {
-    stage.tok += 1; stageClear();
-    var last = null;
-    DEMO.forEach(function (q) { var d = E.decide(q, state.ix, state.rules); dropInLane(q, d); last = d; });
-    $("#stageOut").appendChild(outcomeCard(last));
-    ["stepRules", "stepDocs", "stepOut"].forEach(function (id) { stepSet(id, "done"); });
-    stageFinal("Ask the desk anything.");
-  }
-  function stageRun() {
-    var tok = ++stage.tok; stage.paused = false; stage.done = false; stageClear();
-    $("#stage").classList.add("running"); $("#stagePlay").textContent = "Pause";
-    DEMO.reduce(function (pr, q) { return pr.then(function () { return playOne(q, tok); }); }, wait(500, tok))
-      .then(function () {
-        stageFinal("Ask the desk anything.");
-        var a = $("#ask"); a.classList.remove("nudge"); void a.offsetWidth; a.classList.add("nudge");
-      }, function () { /* stopped */ });
-  }
-  function stageHandoff() {
-    // the visitor asked something: stop the demo where the lanes are complete, no more motion
-    if (!stage.done) stageInstant();
-  }
-  $("#stagePlay").addEventListener("click", function () {
-    if (stage.done) { if (reduceMotion.matches) stageInstant(); else stageRun(); return; }
-    stage.paused = !stage.paused;
-    $("#stagePlay").textContent = stage.paused ? "Play" : "Pause";
-    $("#stage").classList.toggle("running", !stage.paused);
-  });
 
   // ---------- scroll scene: three sample questions travel down to the line ----------
   // Decisions come from the engine with the default rules and the public pages, the same inputs the
@@ -581,18 +439,6 @@
     if (d.sensitive && y >= GATE_RULES_Y + 40) { tk.className = "scene-ticket kept"; $("#flowQ").textContent = "Question not kept"; }
     else { tk.className = "scene-ticket" + (d.sensitive && y >= GATE_RULES_Y ? " redact" : ""); $("#flowQ").textContent = FLOW[i]; }
     flowSteps.forEach(function (li, j) { li.classList.toggle("is-on", j === i); li.classList.toggle("is-past", j < i); });
-  }
-
-  // ---------- section depth: --v (entering, 0 to 1) and --x (passing through, 0 to 1) ----------
-  var depthEls = Array.prototype.slice.call(document.querySelectorAll(".band"));
-  function depthFrame() {
-    if (!root.classList.contains("reveal-on")) return;
-    var vh = window.innerHeight;
-    depthEls.forEach(function (b) {
-      var r = b.getBoundingClientRect(); if (r.bottom < -40 || r.top > vh + 40) return;
-      b.style.setProperty("--v", smooth((vh - r.top) / (vh * 0.85)).toFixed(3));
-      b.style.setProperty("--x", clamp((vh - r.top) / (vh + r.height)).toFixed(3));
-    });
   }
 
   // ---------- onboarding plan (js/onboarding.js; questions go through the same engine) ----------
@@ -696,6 +542,5 @@
   // ---------- boot ----------
   reindex(); renderLedger(); renderPersonList(); micReady(); flowArm(); onScroll();
   if (ONBOARDING_ENABLED) onboardingInit();
-  stageSummary();
-  if (reduceMotion.matches) stageInstant(); else stageRun();
+
 })();
