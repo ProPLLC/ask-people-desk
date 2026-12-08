@@ -34,14 +34,13 @@
 <main id="top">
   <section class="hero" aria-labelledby="heroTitle">
     <div class="wrap hero-grid">
-      <div class="hero-copy hero-in">
+      <div class="hero-copy">
         <p class="eyebrow">Prototype for Deepgram's People team</p>
         <h1 id="heroTitle">Answer what the docs can prove. <em>Hand the rest to a person.</em></h1>
-        <p class="lede">Employees ask, the desk sorts. It answers only when it can quote the source. Leave, pay, complaints and other sensitive questions go to a human every time. Whatever the docs can't answer lands on a list your team can fix.</p>
-
       </div>
 
       <div class="desk" id="desk">
+          <p class="lede">Employees ask, the desk sorts. It answers only when it can quote the source. Leave, pay, complaints and other sensitive questions go to a human every time. Whatever the docs can't answer lands on a list your team can fix.</p>
           <form id="ask" class="ask" autocomplete="off">
             <label for="q" class="sr">Ask a People question</label>
             <input id="q" name="q" type="text" maxlength="400" placeholder="Ask like an employee would, e.g. do we get a 401(k) match?" enterkeyhint="send">
@@ -65,6 +64,11 @@
             <button type="button" class="chip run-all" id="runAll">Run all samples</button>
           </div>
       </div>
+
+      <div class="glance" id="glance" aria-label="Latest results">
+        <p class="glance-note" id="glanceNote">Two examples the desk worked out. Ask your own and it replaces them.</p>
+        <div class="glance-list" id="glanceList"></div>
+      </div>
     </div>
   </section>
 
@@ -75,18 +79,12 @@
         <button role="tab" type="button" id="v-onb" aria-controls="onboarding" aria-selected="false" tabindex="-1">Onboarding plan</button>
       </div>
     </div>
-    <div class="wrap desk-grid" id="p-desk" role="tabpanel" aria-labelledby="v-desk">
+    <div class="wrap" id="p-desk" role="tabpanel" aria-labelledby="v-desk">
+     <div class="desk-grid">
       <div class="feed-col">
         <div class="feed-head"><h2>Answers</h2><p>Newest first</p></div>
         <div class="feed" id="feed" aria-live="polite">
-          <div class="empty-feed" id="emptyFeed">
-            <p>Every question ends one of three ways:</p>
-            <ol>
-              <li><span class="dot a"></span><span><b>Answered</b>, quoting the passage and its source.</span></li>
-              <li><span class="dot r"></span><span><b>Sent to a person</b>, with a private message drafted.</span></li>
-              <li><span class="dot g"></span><span><b>Can't answer</b>, logged as a gap in your docs.</span></li>
-            </ol>
-          </div>
+          <p class="empty-feed" id="emptyFeed">Nothing asked yet. Each answer lands here in full, with its source or the drafted message.</p>
         </div>
       </div>
 
@@ -100,10 +98,15 @@
           <div class="count r"><b id="cR">0</b><span>Sent to a person<span class="bar" aria-hidden="true"><i id="bR"></i></span></span></div>
           <div class="count g"><b id="cG">0</b><span>Docs couldn't answer<span class="bar" aria-hidden="true"><i id="bG"></i></span></span></div>
         </div>
+        <p class="fine">Nothing here is saved. Close the tab and it's gone.</p>
+      </aside>
+     </div>
+      <div class="session-more" id="sessionMore" hidden>
         <div class="saved">
           <p><b id="saved">0</b> minutes of People time saved, estimated</p>
           <label for="mins">Assumption: <input id="mins" type="number" min="0" max="60" step="1" value="5" inputmode="numeric"> minutes per question answered with a citation. Partial answers count half. Routed and unanswered questions count zero.</label>
         </div>
+        <div class="session-lists">
         <div class="tabs" role="tablist" aria-label="Session lists">
           <button role="tab" id="t-a" aria-selected="false" aria-controls="p-a" type="button">Answered</button>
           <button role="tab" id="t-r" aria-selected="false" aria-controls="p-r" type="button">Routed</button>
@@ -114,8 +117,8 @@
         <div class="panel" role="tabpanel" id="p-g" aria-labelledby="t-g"><ol id="lG"></ol>
           <button type="button" class="btn small" id="csv" disabled>Export doc gaps (CSV)</button>
         </div>
-        <p class="fine">Nothing here is saved. Close the tab and it's gone.</p>
-      </aside>
+        </div>
+      </div>
     </div>
 
     <div class="wrap onb" id="onboarding" role="tabpanel" aria-labelledby="v-onb" hidden>
@@ -172,12 +175,12 @@
             </g>
             <g class="f-gate" id="fgRules">
               <rect x="320" y="112" width="214" height="40" rx="20"/>
-              <line class="f-gate-arm" x1="288" y1="132" x2="320" y2="132"/><circle class="f-gate-dot" cx="280" cy="132" r="7"/>
+              <line class="f-gate-arm" x1="280" y1="132" x2="320" y2="132"/><circle class="f-gate-dot" cx="280" cy="132" r="7"/>
               <text x="338" y="137" id="fgRulesT">Check the rules</text>
             </g>
             <g class="f-gate" id="fgDocs">
               <rect x="320" y="196" width="214" height="40" rx="20"/>
-              <line class="f-gate-arm" x1="288" y1="216" x2="320" y2="216"/><circle class="f-gate-dot" cx="280" cy="216" r="7"/>
+              <line class="f-gate-arm" x1="280" y1="216" x2="320" y2="216"/><circle class="f-gate-dot" cx="280" cy="216" r="7"/>
               <text x="338" y="221" id="fgDocsT">Search the docs</text>
             </g>
             <g class="f-bin a" id="fbA">
@@ -198,6 +201,7 @@
               <text class="f-k" x="400" y="536">Docs couldn't</text><text class="f-k" x="400" y="554">answer</text>
               <text class="f-chip" x="400" y="572" id="fcG">Sabbatical program</text>
             </g>
+            <g class="f-sep" aria-hidden="true"><line x1="190" y1="478" x2="190" y2="582"/><line x1="370" y1="478" x2="370" y2="582"/></g>
             <g class="f-dot" id="fDot"><circle class="f-dot-core" r="7"/></g>
           </svg>
         </div>
@@ -213,21 +217,27 @@
       <div class="line-grid">
         <article class="col a reveal">
           <h3>Answers on its own</h3>
+          <div class="col-body">
           <p>Only when a passage in the loaded docs covers the question. Every answer quotes the passage and links the source with the date it was captured.</p>
           <p>If the docs confirm something exists but not the amount or the steps, it says so and logs the gap. If the match only works through a broader word (therapy to "mental health support"), it says the docs don't confirm the specific thing.</p>
+          </div>
         </article>
         <div class="divide" aria-hidden="true"><span>The line</span></div>
         <article class="col r reveal d1">
           <h3>Always goes to a person</h3>
+          <div class="col-body">
           <ul class="person-list" id="personList"></ul>
           <p>These route even when the docs mention the topic. "How much parental leave do we get" goes to an HRBP, not to a bullet point. The drafted message asks for a private conversation and does not repeat the question.</p>
           <div class="net"><p>Under the rules sits a fixed safety net nobody can edit away: if a question reads like a personal situation (yelling, a comment about your age, burnout, a short paycheck, anything about a specific coworker) it goes to a person even when no rule names it. When unsure, it routes and keeps nothing.</p></div>
+          </div>
         </article>
         <article class="col g reveal d2">
           <h3>Says "I can't answer that"</h3>
+          <div class="col-body">
           <p>No passage, no answer. It names the likely owner and system, drafts a Slack message, and adds the question to the doc gaps list. Export that list and you have the next handbook edits, ranked by what people actually ask.</p>
           <p>Every change is checked against 191 employee questions, including ones it must refuse and near-miss traps. 110 of them came from two rounds of hand review that caught misses the first sets didn't, and 14 check that payroll questions outside the US reach the international owner. You can run the same check here.</p>
           <button type="button" class="btn small" id="runCheck">Run the question check</button>
+          </div>
         </article>
       </div>
       <div class="check-out" id="checkOut" hidden>

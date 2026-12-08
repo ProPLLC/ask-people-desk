@@ -34,9 +34,11 @@
     if (!d) return;
     record(d);
     var card = render(d);
+    card.id = "ans" + (++cardSeq);
     var ef = $("#emptyFeed"); if (ef) ef.remove();
     $("#feed").prepend(card);
-    if (!(opts && opts.quiet)) card.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    var g = glanceAdd(d, card.id);
+    if (!(opts && opts.quiet)) showGlance(g);
     if (state.key && state.speak && !(opts && opts.quiet)) {
       V.speak(state.key, spoken(d), voiceState).catch(function (e) { $("#voiceStatus").textContent = e.message; });
     }
@@ -48,6 +50,51 @@
     if (d.outcome === "gap") return "I can't answer that from these docs. I logged it and drafted a question for " + d.rule.owner + ".";
     var p = d.passages[0];
     return "From " + p.p.title + ": " + p.lines.join(". ") + ". " + (d.notes || []).join(" ");
+  }
+
+  // ---------- glance: the latest two results, next to the ask box ----------
+  var cardSeq = 0, glanceReal = false, narrow = matchMedia("(max-width: 960px)");
+  function glanceEntry(d, example, href) {
+    var k = laneOf(d.outcome), a = el("article", "gl " + k);
+    a.tabIndex = -1;
+    var head = el("header"), badge = el("span", "badge", d.outcome === "partial" ? "Partly answered from the docs" : k === "a" ? "Answered from the docs" : k === "r" ? "Sent to a person" : "Docs can't answer this");
+    head.appendChild(badge); head.appendChild(el("span", "gl-when", example ? "Example" : time(d.at)));
+    a.appendChild(head);
+    a.appendChild(el("p", "gl-q" + (d.sensitive ? " hidden-q" : ""), d.sensitive ? "Your question isn't shown or kept." : d.question));
+    if (k === "a") {
+      var p0 = d.passages[0], bq = el("blockquote", "gl-quote"), para = el("p");
+      highlight(para, p0.lines.slice(0, 2).join("; "), p0.hit || []);
+      bq.appendChild(para); bq.appendChild(cite(p0.p)); a.appendChild(bq);
+    } else {
+      a.appendChild(el("p", "gl-reason", d.outcome === "gap" ? "No passage covers it. Logged as a doc gap." : d.reason));
+      var o = el("p", "gl-owner"); o.appendChild(document.createTextNode("Goes to ")); o.appendChild(el("b", "", d.rule.owner));
+      if (d.rule.system && d.rule.system !== "none") o.appendChild(document.createTextNode(" · " + d.rule.system));
+      a.appendChild(o);
+    }
+    if (href) { var m = el("a", "gl-more", k === "a" ? "Full answer" : "Drafted message and details"); m.href = "#" + href; a.appendChild(m); }
+    return a;
+  }
+  function glanceExamples() {
+    var ix = E.buildIndex(C.PASSAGES), rules = E.parseRules(E.DEFAULT_RULES).rules, list = $("#glanceList");
+    list.textContent = ""; glanceReal = false;
+    ["Do we have a 401(k) match?", "Do employees in London get a 401(k) match?"].forEach(function (q) { list.appendChild(glanceEntry(E.decide(q, ix, rules), true)); });
+    $("#glanceNote").textContent = "Two examples the desk worked out. Ask your own and it replaces them.";
+  }
+  function glanceAdd(d, href) {
+    var list = $("#glanceList");
+    if (!glanceReal) { list.textContent = ""; glanceReal = true; $("#glanceNote").textContent = "Your latest questions. The full log is under Answers."; }
+    var g = glanceEntry(d, false, href);
+    list.prepend(g);
+    while (list.children.length > 2) list.lastElementChild.remove();
+    return g;
+  }
+  function showGlance(g) {
+    // the answer is shown where it was asked: scroll only as far as needed, and on phones move focus to it
+    var top = parseFloat(getComputedStyle(root).getPropertyValue("--top")) || 64, r = g.getBoundingClientRect();
+    if (r.top < top + 8 || r.bottom > window.innerHeight - 8) {
+      window.scrollTo({ top: window.scrollY + r.top - top - 16, behavior: reduceMotion.matches ? "auto" : "smooth" });
+    }
+    if (narrow.matches) g.focus({ preventScroll: true });
   }
 
   // ---------- ledger ----------
@@ -76,6 +123,7 @@
       $(b[0]).style.setProperty("--p", tot ? (b[1] / tot).toFixed(3) : "0");
     });
     $("#ledger").classList.toggle("has-log", tot > 0);
+    $("#sessionMore").hidden = tot === 0;
   }
   function renderSaved() {
     var m = Math.max(0, parseFloat($("#mins").value) || 0);
@@ -84,7 +132,7 @@
     $("#saved").textContent = Math.round((full + part / 2) * m * 10) / 10;
   }
   function setCount(sel, n, bump) {
-    var el = $(sel); el.textContent = n;
+    var el = $(sel); el.textContent = n; el.parentNode.classList.toggle("zero", n === 0);
     if (bump) { var p = el.parentNode; p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
   }
   function fill(sel, items, fn, empty) {
@@ -178,7 +226,22 @@
     var qs = Array.prototype.map.call(document.querySelectorAll(".chip[data-q]"), function (b) { return b.getAttribute("data-q"); });
     qs.forEach(function (q, i) { setTimeout(function () { ask(q, { quiet: i < qs.length - 1 }); }, i * 260); });
   });
-  $("#clear").addEventListener("click", function () { state.log = []; $("#feed").textContent = ""; renderLedger(); });
+  $("#clear").addEventListener("click", function () {
+    state.log = []; $("#feed").textContent = "";
+    $("#feed").appendChild(el("p", "empty-feed", "Nothing asked yet. Each answer lands here in full, with its source or the drafted message.")).id = "emptyFeed";
+    renderLedger(); glanceExamples();
+  });
+  // a shorter prompt where the field is narrow
+  // the longest prompt that fits the field as laid out (measured, so it never cuts off mid-phrase)
+  var PROMPTS = ["Ask like an employee would, e.g. do we get a 401(k) match?", "Ask, e.g. do we get a 401(k) match?", "Ask a People question"];
+  var measure = document.createElement("canvas").getContext("2d");
+  function placeholderFit() {
+    var q = $("#q"), cs = getComputedStyle(q), room = q.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+    measure.font = cs.fontSize + " " + cs.fontFamily;
+    q.placeholder = PROMPTS.filter(function (t) { return measure.measureText(t).width <= room; })[0] || PROMPTS[PROMPTS.length - 1];
+  }
+  if (document.fonts) document.fonts.ready.then(placeholderFit);
+  window.addEventListener("resize", placeholderFit);
 
   // tabs
   var tabs = Array.prototype.slice.call(document.querySelectorAll('#ledger [role="tab"]'));
@@ -390,9 +453,9 @@
     $("#" + id + "T").textContent = text;
   }
   function flowStatic() {
-    ["a", "r", "g"].forEach(function (k) { $("#fp" + k.toUpperCase()).style.strokeDashoffset = "0"; $("#fb" + k.toUpperCase()).classList.add("has"); $("#fn" + k.toUpperCase()).textContent = "1"; });
+    ["a", "r", "g"].forEach(function (k) { $("#fp" + k.toUpperCase()).style.strokeDashoffset = "0"; $("#fp" + k.toUpperCase()).style.opacity = ""; $("#fb" + k.toUpperCase()).classList.add("has"); $("#fn" + k.toUpperCase()).textContent = "1"; });
     gate("fgRules", "", "Check the rules"); gate("fgDocs", "", "Search the docs");
-    $("#flowQ").textContent = "Three sample questions, one at a time"; $("#flowTicket").className = "scene-ticket";
+    $("#flowQ").textContent = "Three sample questions, one at a time"; $("#flowQ").style.opacity = ""; $("#flowTicket").className = "scene-ticket";
     $("#flowTicket small").textContent = "An employee asks";
     flowSteps.forEach(function (li) { li.classList.remove("is-on", "is-past"); });
     [0, 1, 2].forEach(function (j) { $("#fb" + j).style.setProperty("--p", "1"); });
@@ -415,12 +478,17 @@
     [0, 1, 2].forEach(function (j) {
       var kk = flowLane(j).toUpperCase(), lit = j < i ? 1 : j === i ? s : 0;
       $("#fp" + kk).style.strokeDashoffset = String(1 - lit);
+      $("#fp" + kk).style.opacity = lit > 0.002 ? "1" : "0"; // a round cap on an undrawn path would leave a dot
       $("#fb" + j).style.setProperty("--p", clamp(qf - j).toFixed(3));
     });
     var pt = $("#fp" + K).getPointAtLength(flowLen[K] * s), dot = $("#fDot");
     dot.setAttribute("class", "f-dot " + k);
     dot.setAttribute("transform", "translate(" + pt.x.toFixed(1) + " " + pt.y.toFixed(1) + ")");
-    dot.style.opacity = String(smooth(t / 0.08) * (1 - smooth((t - 0.9) / 0.08)));
+    var fade = smooth(t / 0.12) * (1 - smooth((t - 0.86) / 0.12));
+    dot.style.opacity = String(fade);
+    // the ticket fades only between questions: the first is readable before the scroll starts, the last stays
+    var tf = (i === 0 ? 1 : smooth(t / 0.12)) * (i === 2 ? 1 : 1 - smooth((t - 0.86) / 0.12));
+    $("#flowQ").style.opacity = String(0.15 + 0.85 * tf);
     // gates: lit as the dot passes them
     var y = pt.y, person = d.outcome === "routed";
     if (y < GATE_RULES_Y - 4) gate("fgRules", "", "Check the rules");
@@ -485,7 +553,7 @@
         li.appendChild(head);
         var ul = el("ul", "onb-items");
         its.forEach(function (it) {
-          var k = it.status === "person" ? "r" : it.status === "placeholder" ? "g" : it.status === "posting" ? "p" : "a";
+          var k = it.status === "person" ? "r" : it.status === "placeholder" ? "ph" : it.status === "posting" ? "p" : "a";
           var row = el("li", "onb-item " + k), top = el("div", "onb-item-top");
           top.appendChild(el("span", "badge", STATUS_BADGE[it.status]));
           if (it.countrySpecific && !p.country.us && it.status === "person") top.appendChild(el("span", "onb-tag", "country-specific"));
@@ -540,7 +608,7 @@
   }
 
   // ---------- boot ----------
-  reindex(); renderLedger(); renderPersonList(); micReady(); flowArm(); onScroll();
+  reindex(); renderLedger(); renderPersonList(); glanceExamples(); placeholderFit(); micReady(); flowArm(); onScroll();
   if (ONBOARDING_ENABLED) onboardingInit();
 
 })();
