@@ -83,6 +83,7 @@
      <div class="desk-grid">
       <div class="feed-col">
         <div class="feed-head"><h2>Answers</h2><p>Newest first</p></div>
+        <p class="feed-intro">The full record of each question: the passage and its source, or the drafted message and the webhook body.</p>
         <div class="feed" id="feed" aria-live="polite">
           <p class="empty-feed" id="emptyFeed">Nothing asked yet. Each answer lands here in full, with its source or the drafted message.</p>
         </div>
@@ -98,10 +99,12 @@
           <div class="count r"><b id="cR">0</b><span>Sent to a person<span class="bar" aria-hidden="true"><i id="bR"></i></span></span></div>
           <div class="count g"><b id="cG">0</b><span>Docs couldn't answer<span class="bar" aria-hidden="true"><i id="bG"></i></span></span></div>
         </div>
+        <a class="more-link" href="#sessionMore" id="moreLink" hidden>Time saved and doc gaps</a>
         <p class="fine">Nothing here is saved. Close the tab and it's gone.</p>
       </aside>
      </div>
       <div class="session-more" id="sessionMore" hidden>
+        <h2 class="session-title">Time saved and doc gaps</h2>
         <div class="saved">
           <p><b id="saved">0</b> minutes of People time saved, estimated</p>
           <label for="mins">Assumption: <input id="mins" type="number" min="0" max="60" step="1" value="5" inputmode="numeric"> minutes per question answered with a citation. Partial answers count half. Routed and unanswered questions count zero.</label>
@@ -297,7 +300,7 @@
       </div>
       <div class="editor reveal d1">
         <div class="editor-bar"><label for="rulesText">Edit the rules</label></div>
-        <textarea id="rulesText" class="code" rows="16" spellcheck="false" wrap="off"></textarea>
+        <textarea id="rulesText" class="code" rows="16" spellcheck="false" wrap="soft"></textarea>
         <div class="editor-foot">
           <button type="button" class="btn" id="rulesApply">Apply rules</button>
           <button type="button" class="btn ghost" id="rulesReset">Reset</button>

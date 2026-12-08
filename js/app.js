@@ -38,7 +38,8 @@
     var ef = $("#emptyFeed"); if (ef) ef.remove();
     $("#feed").prepend(card);
     var g = glanceAdd(d, card.id);
-    if (!(opts && opts.quiet)) showGlance(g);
+    // phones: the log sits right under the ask box, so the answer is shown once, as the full card
+    if (!(opts && opts.quiet)) showGlance(narrow.matches ? card : g);
     if (state.key && state.speak && !(opts && opts.quiet)) {
       V.speak(state.key, spoken(d), voiceState).catch(function (e) { $("#voiceStatus").textContent = e.message; });
     }
@@ -76,13 +77,13 @@
   }
   function glanceExamples() {
     var ix = E.buildIndex(C.PASSAGES), rules = E.parseRules(E.DEFAULT_RULES).rules, list = $("#glanceList");
-    list.textContent = ""; glanceReal = false;
+    list.textContent = ""; glanceReal = false; $("#glance").classList.remove("real");
     ["Do we have a 401(k) match?", "Do employees in London get a 401(k) match?"].forEach(function (q) { list.appendChild(glanceEntry(E.decide(q, ix, rules), true)); });
     $("#glanceNote").textContent = "Two examples the desk worked out. Ask your own and it replaces them.";
   }
   function glanceAdd(d, href) {
     var list = $("#glanceList");
-    if (!glanceReal) { list.textContent = ""; glanceReal = true; $("#glanceNote").textContent = "Your latest questions. The full log is under Answers."; }
+    if (!glanceReal) { list.textContent = ""; glanceReal = true; $("#glance").classList.add("real"); $("#glanceNote").textContent = "Your latest questions. The full record of each is under Answers."; }
     var g = glanceEntry(d, false, href);
     list.prepend(g);
     while (list.children.length > 2) list.lastElementChild.remove();
@@ -94,7 +95,7 @@
     if (r.top < top + 8 || r.bottom > window.innerHeight - 8) {
       window.scrollTo({ top: window.scrollY + r.top - top - 16, behavior: reduceMotion.matches ? "auto" : "smooth" });
     }
-    if (narrow.matches) g.focus({ preventScroll: true });
+    if (narrow.matches) { g.tabIndex = -1; g.focus({ preventScroll: true }); }
   }
 
   // ---------- ledger ----------
@@ -123,7 +124,7 @@
       $(b[0]).style.setProperty("--p", tot ? (b[1] / tot).toFixed(3) : "0");
     });
     $("#ledger").classList.toggle("has-log", tot > 0);
-    $("#sessionMore").hidden = tot === 0;
+    $("#sessionMore").hidden = tot === 0; $("#moreLink").hidden = tot === 0;
   }
   function renderSaved() {
     var m = Math.max(0, parseFloat($("#mins").value) || 0);
@@ -478,7 +479,10 @@
     [0, 1, 2].forEach(function (j) {
       var kk = flowLane(j).toUpperCase(), lit = j < i ? 1 : j === i ? s : 0;
       $("#fp" + kk).style.strokeDashoffset = String(1 - lit);
-      $("#fp" + kk).style.opacity = lit > 0.002 ? "1" : "0"; // a round cap on an undrawn path would leave a dot
+      // only the current question is in colour: the previous one fades back to the hairline as the next
+      // starts (its bin keeps the count); an undrawn path is hidden so its round cap leaves no dot
+      var op = j === i ? (lit > 0.002 ? 1 : 0) : j === i - 1 ? 1 - smooth(t / 0.14) : 0;
+      $("#fp" + kk).style.opacity = String(op);
       $("#fb" + j).style.setProperty("--p", clamp(qf - j).toFixed(3));
     });
     var pt = $("#fp" + K).getPointAtLength(flowLen[K] * s), dot = $("#fDot");
